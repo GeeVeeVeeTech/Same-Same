@@ -19,7 +19,7 @@ import { confirm } from '@/confirm';
 import { CRITICAL_PHASE_SECONDS, checkAnswer, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
-import { getSignSpeakService } from '@/services';
+import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
@@ -95,6 +95,9 @@ export default function PlayScreen() {
     () => getSignSpeakService({ useMock: useMockAsl, letter: () => useGameStore.getState().round?.letter }),
     [useMockAsl],
   );
+
+  // Realtime sessions when this build can use them; null means clip upload.
+  const realtimeMint = useMemo(() => getRealtimeMinter({ useMock: useMockAsl }), [useMockAsl]);
 
   // The clock stops while the player signs, and starts again when the sheet closes.
   const openSigning = useCallback(
@@ -197,6 +200,7 @@ export default function PlayScreen() {
         categoryText={signingCategory?.text ?? ''}
         letter={round.letter}
         service={service}
+        realtimeMint={realtimeMint}
         remainingSeconds={remaining}
         onClose={closeSigning}
         onRecognizingChange={setRecognizing}

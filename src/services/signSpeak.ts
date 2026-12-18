@@ -72,6 +72,8 @@ export type SignSpeakErrorCode =
   | 'network'
   | 'timeout'
   | 'aborted'
+  | 'idle'
+  | 'camera'
   | 'no-text'
   | 'failed'
   | 'server'
@@ -117,6 +119,10 @@ export function describeSignSpeakError(error: unknown): string {
       return 'No signs were recognized in that clip.';
     case 'aborted':
       return 'Recognition was cancelled.';
+    case 'idle':
+      return 'The connection was closed because nothing was signed.';
+    case 'camera':
+      return 'The camera could not start. Check that Same-Same is allowed to use it.';
     default:
       return 'Sign recognition had a problem.';
   }
@@ -187,7 +193,7 @@ function mimeTypeFor(clip: VideoClip): string {
   return 'video/mp4';
 }
 
-function errorFromResponse(status: number, body: ApiErrorBody | null): SignSpeakError {
+export function errorFromResponse(status: number, body: ApiErrorBody | null): SignSpeakError {
   const apiCode = body?.error?.code ?? '';
   const extra = { status, requestId: body?.request_id };
   const message = `Sign-Speak ${status}${apiCode ? ` ${apiCode}` : ''}`;

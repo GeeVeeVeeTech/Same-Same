@@ -10,20 +10,25 @@ import {
   describeSignSpeakError,
   isLowConfidence,
   type RecognitionStatus,
+  type MintClientSecret,
   type SignSpeakService,
 } from '@/services';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 import { Button } from './Button';
+import { AslRealtimeBody } from './AslRealtimeCapture';
 import { EmptyState } from './EmptyState';
 import { Mascot, mascotForPlay, mascotForRecognition, type MascotReaction } from './Mascot';
 import { Timer } from './Timer';
 
-interface AslCaptureProps {
+export interface AslCaptureProps {
   visible: boolean;
   categoryText: string;
   letter: string;
+  /** Clip upload (and the mock). Used when `realtimeMint` is null. */
   service: SignSpeakService;
+  /** Mints client secrets for realtime sessions. Null selects clip upload. */
+  realtimeMint?: MintClientSecret | null;
   remainingSeconds: number;
   /** Recognition returned text. It is submitted as the answer straight away. */
   onAccept: (text: string, lowConfidence: boolean) => void;
@@ -63,15 +68,21 @@ const MAX_CLIP_SECONDS = 8;
 const CAN_RECORD = Platform.OS !== 'web'; // expo-camera cannot record video on web
 
 /**
- * Records the player signing and sends the clip for recognition. The recognized
- * word is submitted as the answer at once. Every failure path offers typing instead.
+ * The signing sheet. With `realtimeMint` it runs a live Sign-Speak session and
+ * shows interim text as the player signs (AslRealtimeCapture.tsx). Without it,
+ * it records a clip and uploads it (the fallback, below). Either way the
+ * recognized answer is submitted at once and every failure path offers typing.
  * The round timer is paused by the caller while this sheet is open.
  */
 export function AslCapture(props: AslCaptureProps) {
   return (
     <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} presentationStyle="fullScreen">
       {/* Mounted only while open, so each capture starts from a clean state. */}
-      {props.visible ? <AslCaptureBody {...props} /> : null}
+      {!props.visible ? null : props.realtimeMint ? (
+        <AslRealtimeBody {...props} mint={props.realtimeMint} />
+      ) : (
+        <AslCaptureBody {...props} />
+      )}
     </Modal>
   );
 }

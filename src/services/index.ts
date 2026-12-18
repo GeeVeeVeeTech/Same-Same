@@ -5,8 +5,11 @@ import {
   type SignSpeakService,
 } from './signSpeak';
 import { createMockSignSpeak, mockWordFor } from './signSpeakMock';
+import { createDirectMinter, createProxyMinter, type MintClientSecret } from './signSpeakRealtime';
+import { webrtcAvailable } from './webrtc';
 
 export * from './signSpeak';
+export * from './signSpeakRealtime';
 export { createMockSignSpeak } from './signSpeakMock';
 
 // Expo inlines EXPO_PUBLIC_ variables at build time; they must be read with dot notation.
@@ -15,6 +18,9 @@ const APP_TOKEN = process.env.EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN?.trim() || undefi
 const MODEL = process.env.EXPO_PUBLIC_SIGN_SPEAK_MODEL?.trim() || undefined;
 // Sign-Speak keys are secret keys. The direct key is read in development only, so
 // the bundler drops it from production builds, which must go through the proxy.
+// Set to 1 to use the older record-a-clip-and-upload path instead of realtime sessions.
+// A fallback until realtime has been tested on devices.
+const FORCE_CLIP_UPLOAD = process.env.EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD?.trim() === '1';
 const DEV_API_KEY = __DEV__ ? process.env.EXPO_PUBLIC_SIGN_SPEAK_API_KEY?.trim() || undefined : undefined;
 
 export type SignSpeakMode = 'mock' | 'proxy' | 'direct' | 'unconfigured';
@@ -52,7 +58,7 @@ export const signSpeakMode: SignSpeakMode = chooseSignSpeakMode({
 
 if (signSpeakMode === 'direct') {
   console.warn(
-    'Sign-Speak: calling the API directly with EXPO_PUBLIC_SIGN_SPEAK_API_KEY. This is for development only. ' +
+    'Sign-Speak: calling the API directly with EXPO_PUBLIC_SIGN_SPEAK_API_KEY (recognition and realtime client secrets). This is for development only. ' +
       'The key is a secret and EXPO_PUBLIC_ values are bundled into the app, so production builds refuse this path. ' +
       'Deploy the proxy and set EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL (see README).',
   );
@@ -83,4 +89,37 @@ export function getSignSpeakService({ useMock, letter }: ServiceChoice): SignSpe
           ),
       };
   }
+}
+
+export type CaptureMode = 'realtime' | 'clip';
+
+export interface CaptureModeInput {
+  mode: SignSpeakMode;
+  /** EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD=1. */
+  forceClipUpload: boolean;
+  /** False in Expo Go and in old browsers. */
+  webrtcAvailable: boolean;
+}
+
+/**
+ * How the player's signing reaches Sign-Speak:
+ *   realtime  a live WebRTC session with interim text (the default)
+ *   clip      record a clip, upload it, poll for the result. Used when the flag
+ *             asks for it, when this build has no WebRTC, and for the mock.
+ */
+export function chooseCaptureMode({ mode, forceClipUpload, webrtcAvailable: available }: CaptureModeInput): CaptureMode {
+  if (mode !== 'proxy' && mode !== 'direct') return 'clip';
+  return forceClipUpload || !available ? 'clip' : 'realtime';
+}
+
+/**
+ * Where realtime client secrets come from, or null when this answer should use
+ * clip upload. Production always mints through the proxy: the direct key is
+ * undefined outside __DEV__, so 'direct' cannot be chosen there.
+ */
+export function getRealtimeMinter({ useMock }: { useMock: boolean }): MintClientSecret | null {
+  const mode = useMock ? 'mock' : signSpeakMode;
+  if (chooseCaptureMode({ mode, forceClipUpload: FORCE_CLIP_UPLOAD, webrtcAvailable: webrtcAvailable() }) !== 'realtime') return null;
+  if (mode === 'proxy') return createProxyMinter(PROXY_URL as string, APP_TOKEN);
+  return __DEV__ && DEV_API_KEY ? createDirectMinter(DEV_API_KEY) : null;
 }

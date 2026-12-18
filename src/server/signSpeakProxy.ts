@@ -72,20 +72,20 @@ export const PROXY_MOUNT = '/api/signspeak/';
 export const APP_TOKEN_HEADER = 'X-App-Token';
 
 /** Compares without stopping at the first difference, so timing does not leak the token. */
-function sameToken(given: string, expected: string): boolean {
+export function sameToken(given: string, expected: string): boolean {
   let diff = given.length ^ expected.length;
   for (let i = 0; i < expected.length; i++) diff |= (given.charCodeAt(i) || 0) ^ expected.charCodeAt(i);
   return diff === 0;
 }
 
-function json(status: number, code: string, message: string, headers: Record<string, string> = {}): Response {
+export function json(status: number, code: string, message: string, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify({ error: { type: 'proxy_error', code, message } }), {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
   });
 }
 
-function clientIp(request: Request): string {
+export function clientIp(request: Request): string {
   const h = request.headers;
   return (
     h.get('cf-connecting-ip') ||

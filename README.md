@@ -21,7 +21,17 @@ cp .env.example .env    # optional: connect Sign-Speak (see below)
 npx expo start
 ```
 
-Then open the app in Expo Go, an iOS simulator or an Android emulator. With nothing set in `.env`, the app runs on the mock Sign-Speak service, so a whole round is playable out of the box.
+Then open the app in a development build, an iOS simulator or an Android emulator. With nothing set in `.env`, the app runs on the mock Sign-Speak service, so a whole round is playable out of the box.
+
+**Realtime signing does not work in Expo Go.** It uses `react-native-webrtc`, which is native code that Expo Go does not include. In Expo Go the app is written to fall back to clip upload, but that has not been tested. Use a development build instead:
+
+```bash
+npx expo run:ios        # or: npx expo run:android   (builds locally; needs Xcode or Android Studio)
+```
+
+A cloud build (`npx eas-cli@latest build --profile development`) also works, but this project has no `eas.json` or `expo-dev-client` yet; `npx eas-cli@latest build:configure` and `npx expo install expo-dev-client` set those up.
+
+The web version needs no build: `npx expo start --web`.
 
 | Command | What it does |
 | - | - |
@@ -45,7 +55,10 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` | App | Shared app token sent to the proxy. Must match `SIGN_SPEAK_APP_TOKEN`. |
 | `SIGN_SPEAK_API_KEY` | Server only | The key the proxy uses. Never bundled into the app. |
 | `SIGN_SPEAK_APP_TOKEN` | Server only | The app token the proxy requires. |
-| `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Recognition model. Default `iris.5.glance`. |
+| `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Model for clip upload only. Default `iris.5.glance`. |
+| `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` | App | Optional. Set to `1` to use clip upload instead of realtime sessions (the fallback). |
+| `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
+| `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
 `.env` is in `.gitignore`. Do not commit it.
 
@@ -55,8 +68,8 @@ Sign-Speak issues **secret keys only**, and a secret key must not ship inside an
 
 | Build | Configuration | What happens |
 | - | - | - |
-| Any | `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` set | The app calls the proxy. No key is in the app. |
-| Development | No proxy URL, `EXPO_PUBLIC_SIGN_SPEAK_API_KEY` set | The app calls Sign-Speak directly and logs a warning. |
+| Any | `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` set | The app asks the proxy for a short-lived client secret and connects to Sign-Speak with it. No key is in the app. |
+| Development | No proxy URL, `EXPO_PUBLIC_SIGN_SPEAK_API_KEY` set | The app mints client secrets (and uploads clips) with the key itself and logs a warning. |
 | Development | Neither set | The mock service is used. |
 | Production | No proxy URL | Signing is refused with a configuration error; players can still type. The direct key is not read, and the bundler leaves it out of the build. |
 
@@ -81,6 +94,20 @@ The rate limit is held in memory, so each server instance counts separately. It 
 **The app token is not real security.** The app sends `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN`, which is bundled into the app like every `EXPO_PUBLIC_` value, so anyone who takes the app apart can read it. It stops drive-by use of the proxy URL and nothing more. The proper fix is per-user sign-in, or device attestation (App Attest on iOS, Play Integrity on Android).
 
 `web.output` is set to `"server"` in `app.json`, which API routes require.
+
+#### Realtime client secrets
+
+`app/api/signspeak/realtime/client_secrets+api.ts` (logic in `src/server/signSpeakRealtimeMint.ts`) answers `POST /api/signspeak/realtime/client_secrets`. The app calls it once per signed answer, then connects to Sign-Speak directly over WebRTC with the client secret it gets back.
+
+- **App token:** required, as above.
+- **Fixed session:** the server builds the session config and never reads the request body. A caller cannot choose a model, add a modality or ask for a longer-lived secret. The config is `modalities: ["slr"]`, `slr.model` `iris.5.glance`, `slr.interim` `{ model: iris.5.glimpse, rate_hz: 3 }`, `fps: 30`, and a secret that must be used within 60 seconds. Sign-Speak locks this into the secret; the session cannot be changed afterwards. The two models can be changed with `SIGN_SPEAK_REALTIME_MODEL` and `SIGN_SPEAK_REALTIME_INTERIM_MODEL` on the server.
+- **Response:** only `client_secret` (`value`, `expires_at`) and `ice_servers` (the relay servers WebRTC needs to connect). The secret key is never returned.
+- **Rate limit:** 10 secrets per IP address per minute, held in memory like the limit above.
+- **What a client secret can do:** start one session with that config, billed to the server's key. It cannot call any other Sign-Speak endpoint.
+
+Billing, from Sign-Speak's docs: recognition is charged in seconds of video per recognized utterance, at the rate of the more expensive of the two models. An account runs 2 realtime sessions at once by default; further sessions wait in line. Ask Sign-Speak to raise this before many people play at the same time.
+
+The three clip-upload routes above stay until realtime has been proven on devices. Then they can be removed.
 
 ### Deploying the proxy (EAS Hosting)
 
@@ -169,15 +196,30 @@ Pure functions with injected randomness, so everything is unit-tested:
 
 ### Sign-Speak services (`src/services`)
 
-The client was written from Sign-Speak's v1 documentation at <https://docs.sign-speak.com> (read on 2026-12-17). Recognition is a background job: create the job, then poll until it completes.
+The clients were written from Sign-Speak's v1 documentation at <https://docs.sign-speak.com> (read on 2026-12-17 and 2026-12-18). There are two ways to recognize signing:
+
+- **Realtime (the default).** A WebRTC session. The camera streams to Sign-Speak, interim text comes back while the player signs (`slr.transcript.delta`), and the final text follows when they stop (`slr.transcript.done`).
+- **Clip upload (the fallback).** A background job: record a clip, upload it, then poll until it completes. Used when `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD=1`, when the build has no WebRTC (Expo Go), and for the mock service.
 
 | File | Interface | API |
 | - | - | - |
+| `signSpeakRealtime.ts` | `startRealtimeSession(...)` gives `begin()`, `finish()`, `close()` and a `result` promise | `POST /realtime/calls` with the SDP offer and the client secret, then JSON events on the `sign-speak-events` data channel |
+| `realtimeSessionConfig.ts` | The fixed session config, shared with the server route | None |
+| `webrtc.ts`, `webrtc.native.ts` | The camera and `RTCPeerConnection` on web (the browser) and on iOS and Android (`react-native-webrtc`) | None |
 | `signSpeak.ts` | `recognize(video): Promise<{ text, confidence? }>` | `POST /sign/translations` with the clip as base64, then `GET /sign/translations/{id}` |
 | `signSpeakMock.ts` | Mock recognizer | None |
 | `index.ts` | Chooses proxy, direct (development only), mock, or a configuration error | None |
 
-Things Sign-Speak's docs do not specify, where the app makes its own choice. Each is marked in the code:
+How a realtime session runs:
+
+- **What is sent where.** The app token goes to our server only. The client secret goes to Sign-Speak only. The secret key never leaves the server.
+- **Camera.** The front camera at 640x480 and 30 frames a second (requested as `ideal`, on web and native), with no audio. Sign-Speak's FAQ recommends about 640x480 over 1080p: recognition is several times faster and accuracy holds up.
+- **One session per answer.** The session is closed when the answer is final, when the signing screen closes (which includes the round ending), when the app goes to the background, and after 20 seconds connected without signing. Sign-Speak's docs do not say what an open, idle session costs, so none is left open.
+- **Limits chosen here:** 30 seconds to connect, 10 seconds for one answer (it then stops by itself), 15 seconds to wait for the final text.
+- **No hint.** Realtime sessions take no `hint`, so the request cannot ask for a bare one or two word answer. The cleanup in `signedAnswer.ts` does that work alone.
+- **Not documented, read defensively:** the layout of `error` events, and whether a browser can read the call URL (`Location` header) needed to hang up by request. If it cannot, closing the connection ends the call, which the docs allow.
+
+Things Sign-Speak's docs do not specify for clip upload, where the app makes its own choice. Each is marked in the code:
 
 - **Polling interval and timeout.** The app polls every second and gives up after 45 seconds. On timeout it asks Sign-Speak to cancel the job.
 - **Low confidence.** Sign-Speak returns a 0 to 1 score that it describes as "not a calibrated probability". The app treats anything under 0.6 as low (`LOW_CONFIDENCE_THRESHOLD`). This number needs tuning on real clips.
@@ -186,20 +228,23 @@ Things Sign-Speak's docs do not specify, where the app makes its own choice. Eac
   - A `hint` on the request says the signer is giving a one or two word answer starting with the round letter, possibly fingerspelled, and asks for only those words.
   - The returned text is cleaned before it is used: punctuation is removed, fingerspelled letters are joined, and leading articles are dropped. One or two words are accepted as the answer. From a longer phrase, the answer is the single word that starts with the round letter. If there is no such word, or more than one, it is a failed read and the player is asked to sign again.
 
-The real client has been tested against scripted responses that follow the documented shapes. It had **not** been run against the live API when this was written.
+Both clients have been tested against scripted responses that follow the documented shapes. The realtime client had **not** been run against the live API or on a device when this was written.
 
 ### ASL input (`AslCapture`)
 
-Record a clip (up to 8 seconds, no audio) → recognize → submitted. As soon as Sign-Speak returns an answer of one or two words (after the cleanup described above) it is entered and the player is back on the category list. While the clip is being recognized, a **Submission status** box shows where it is (clip ready, sent, waiting in line, recognizing, answer received) with a running seconds count. There is no review step. To change a signed answer, sign again or switch that row to typing.
+**Realtime** (`AslRealtimeCapture.tsx`): the screen opens the camera and connects. The player presses **Start signing**, signs, and presses **Done**. While they sign, a **Recognized so far** box shows the interim text live. The final text goes through the cleanup described above, and an answer of one or two words is entered at once; the player is back on the category list. There is no review step. To change a signed answer, sign again or switch that row to typing.
+
+**Clip upload** (the fallback, in `AslCapture.tsx`): record a clip (up to 8 seconds, no audio) → recognize → submitted, with the same cleanup. While the clip is being recognized, a **Submission status** box shows where it is (clip ready, sent, waiting in line, recognizing, answer received) with a running seconds count.
 
 **The round timer is paused while the signing screen is open** and resumes when it closes, so camera and recognition time does not count against the player. The timer shows "Paused" meanwhile.
 
 | Problem | What the player sees |
 | - | - |
-| Camera permission denied | Sleepy Marley, an explanation, **Allow camera** or **Open Settings**, and **Type instead** |
+| Camera permission denied | Sleepy Marley, an explanation, **Allow camera** or **Try again**, **Open Settings**, and **Type instead** |
+| App sent to the background while signing | The session is closed and the camera released. On return: a note and **Start signing** |
 | Network failure, timeout, API error | Sleepy Marley, a plain-language message, **Try again**, and **Type this answer instead** |
 | Low confidence | The answer is still submitted, with a note on that category's row to check it or sign again; Marley shows `retry` |
-| No camera recording (web) | Sleepy Marley, a message and **Type instead** |
+| No camera recording (web, clip upload only) | Sleepy Marley, a message and **Type instead**. Realtime works on web. |
 
 When an answer falls back to typing because of a failure, the reason is shown on that category's row.
 
@@ -258,5 +303,6 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 - **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
 - **Deploy the proxy** (steps above) and set the proxy URL for production builds.
 - **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.
-- **Test against the live Sign-Speak API** on real iOS and Android clips. Tune the confidence threshold and check fingerspelling.
+- **Test realtime against the live Sign-Speak API** on real iOS and Android devices and on web. Tune the confidence threshold and check fingerspelling. Then remove the clip-upload path (the `sign/translations` proxy routes, `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` and the clip code in `AslCapture.tsx`) in its own commit.
+- **Realtime concurrency.** Sign-Speak allows 2 live sessions per account by default. Ask for more before multiplayer.
 - **Pause abuse.** The timer is paused for as long as the signing screen is open, so a player could open it just to stop the clock. Consider pausing only while recording and recognizing, or capping the pause.
