@@ -76,7 +76,7 @@ async function mint(fetchImpl: typeof fetch, url: string, init: RequestInit): Pr
   try {
     response = await fetchImpl(url, init);
   } catch (cause) {
-    throw new SignSpeakError('network', `Network request failed: ${String((cause as Error)?.message ?? cause)}`);
+    throw new SignSpeakError('network', `Could not reach ${url}: ${String((cause as Error)?.message ?? cause)}`, { cause });
   }
   let body: MintBody | null = null;
   try {
@@ -192,6 +192,7 @@ export interface RealtimeOptions {
   rtc: RealtimeDeps;
   /** Start the first attempt as soon as the session is admitted, without waiting for begin(). */
   autoBegin?: boolean;
+  /** State changes after 'connecting', which is where every session starts. */
   onState?: (state: RealtimeState, detail?: { queuePosition?: number | null }) => void;
   /** The transcript of the current attempt, after every event that changes it. */
   onTranscript?: (view: TranscriptView) => void;
@@ -324,7 +325,9 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
     if (closed) return;
     close();
     options.onEnd?.(
-      error instanceof SignSpeakError ? error : new SignSpeakError('failed', `Realtime session failed: ${String((error as Error)?.message ?? error)}`),
+      error instanceof SignSpeakError
+        ? error
+        : new SignSpeakError('failed', `Realtime session failed: ${String((error as Error)?.message ?? error)}`, { cause: error }),
     );
   };
 
@@ -510,7 +513,7 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
         body: peer.localDescription?.sdp ?? offer.sdp ?? '',
       });
     } catch (cause) {
-      throw new SignSpeakError('network', `Network request failed: ${String((cause as Error)?.message ?? cause)}`);
+      throw new SignSpeakError('network', `Network request failed: ${String((cause as Error)?.message ?? cause)}`, { cause });
     }
     if (!response.ok) {
       let body = null;
@@ -528,7 +531,8 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
     await peer.setRemoteDescription({ type: 'answer', sdp: answer });
   };
 
-  options.onState?.('connecting');
+  // No callback runs before this function returns: the caller does not have the
+  // session object yet. The state starts as 'connecting' without an onState call.
   arm(timeouts.connectMs, () => fail(new SignSpeakError('timeout', 'Could not connect to Sign-Speak in time.')));
   connect().catch(fail);
 

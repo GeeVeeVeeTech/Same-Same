@@ -11,6 +11,7 @@ import {
   createRealtimeEventLogger,
   describeSignSpeakError,
   isLowConfidence,
+  logSignSpeakError,
   startRealtimeSession,
   type MintClientSecret,
   type RealtimeSession,
@@ -37,6 +38,15 @@ type Phase =
   | { name: 'idle'; note: string } // no session open
   | { name: 'camera-off' }
   | { name: 'error'; message: string };
+
+/**
+ * The message for the error sheet. A development build also logs the underlying
+ * error (name, message, stack) and adds its summary to the sheet.
+ */
+function errorMessage(where: string, error: unknown): string {
+  const message = describeSignSpeakError(error);
+  return __DEV__ ? `${message}\n\nDevelopment detail: ${logSignSpeakError(where, error)}` : message;
+}
 
 const MAX_SIGNING_SECONDS = DEFAULT_REALTIME_TIMEOUTS.maxSigningMs / 1000;
 
@@ -90,7 +100,9 @@ export function AslRealtimeBody({
       session.current?.close();
       setTranscript(EMPTY_TRANSCRIPT);
       setPhase({ name: 'connecting' });
-      const current = startRealtimeSession({
+      // The callbacks below compare against `current`. startRealtimeSession calls none
+      // of them before it returns, so `current` is always set by the time they run.
+      const current: RealtimeSession = startRealtimeSession({
         mint,
         stream: camera,
         rtc,
@@ -132,11 +144,12 @@ export function AslRealtimeBody({
           if (session.current !== current) return;
           session.current = null;
           notify.current.onRecognizingChange?.(false);
+          if (error.code === 'aborted') return;
           if (error.code === 'idle') {
             setPhase({ name: 'idle', note: 'The connection was closed because nothing was being signed. Press Redo to sign again.' });
             return;
           }
-          setPhase({ name: 'error', message: describeSignSpeakError(error) });
+          setPhase({ name: 'error', message: errorMessage('the realtime session', error) });
           notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
         },
       });
@@ -160,8 +173,12 @@ export function AslRealtimeBody({
       connect(camera);
     } catch (error) {
       if (superseded()) return;
-      if (error instanceof SignSpeakError && error.code === 'camera') setPhase({ name: 'camera-off' });
-      else setPhase({ name: 'error', message: describeSignSpeakError(error) });
+      if (error instanceof SignSpeakError && error.code === 'camera') {
+        if (__DEV__) logSignSpeakError('opening the camera', error);
+        setPhase({ name: 'camera-off' });
+      } else {
+        setPhase({ name: 'error', message: errorMessage('starting the signing view', error) });
+      }
     }
   }, [connect]);
 

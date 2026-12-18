@@ -83,9 +83,12 @@ export class SignSpeakError extends Error {
   readonly code: SignSpeakErrorCode;
   readonly status?: number;
   readonly requestId?: string;
+  cause?: unknown;
 
-  constructor(code: SignSpeakErrorCode, message: string, extra: { status?: number; requestId?: string } = {}) {
+  constructor(code: SignSpeakErrorCode, message: string, extra: { status?: number; requestId?: string; cause?: unknown } = {}) {
     super(message);
+    // The error this one was made from, kept for the development log.
+    if (extra.cause !== undefined) this.cause = extra.cause;
     this.name = 'SignSpeakError';
     this.code = code;
     this.status = extra.status;
@@ -126,6 +129,31 @@ export function describeSignSpeakError(error: unknown): string {
     default:
       return 'Sign recognition had a problem.';
   }
+}
+
+/**
+ * Development aid: prints an error the signing flow caught, with its name,
+ * message and stack, and the same for the error it was made from. Returns a
+ * one-line summary for showing on screen in a development build.
+ */
+export function logSignSpeakError(where: string, error: unknown, print: (...args: unknown[]) => void = console.warn): string {
+  const describe = (e: unknown) => {
+    const err = e as { name?: string; message?: string; stack?: string; code?: string } | null;
+    return {
+      line: `${err?.name ?? typeof e}${err?.code ? ` [${err.code}]` : ''}: ${err?.message ?? String(e)}`,
+      stack: err?.stack,
+    };
+  };
+  const top = describe(error);
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  const inner = cause === undefined ? undefined : describe(cause);
+  print(`[sign-speak] error in ${where}: ${top.line}`);
+  if (top.stack) print(top.stack);
+  if (inner) {
+    print(`[sign-speak] caused by: ${inner.line}`);
+    if (inner.stack) print(inner.stack);
+  }
+  return inner ? `${top.line} (caused by ${inner.line})` : top.line;
 }
 
 /**

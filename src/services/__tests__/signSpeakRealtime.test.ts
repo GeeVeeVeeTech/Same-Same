@@ -1,4 +1,4 @@
-import type { RecognitionResult, SignSpeakError } from '../signSpeak';
+import { SignSpeakError, logSignSpeakError, type RecognitionResult } from '../signSpeak';
 import {
   createProxyMinter,
   createRealtimeEventLogger,
@@ -111,6 +111,29 @@ describe('realtime session', () => {
     t.session.close();
   });
 
+  it('calls nothing back before it returns, so callbacks can use the session object', async () => {
+    // On web a callback that ran inside startRealtimeSession would read the caller's
+    // `const session` before it is set, which throws. (Hermes does not throw, so this
+    // only failed in browsers.)
+    let called = 0;
+    const count = () => void (called += 1);
+    const t = setup({ onState: count, onTranscript: count, onAttemptDone: count, onEnd: count, onRawEvent: count });
+    expect(called).toBe(0);
+    await settle();
+    expect(t.calls).toHaveLength(1); // and it went on to connect
+    t.session.close();
+  });
+
+  it('keeps the underlying error when something unexpected fails', async () => {
+    const boom = new TypeError('createPeerConnection is not a function');
+    const t = setup({ rtc: { createPeerConnection: () => { throw boom; } } });
+    await settle();
+    expect(t.ends).toHaveLength(1);
+    expect(t.ends[0].code).toBe('failed');
+    expect(t.ends[0].message).toContain('createPeerConnection is not a function');
+    expect(t.ends[0].cause).toBe(boom);
+  });
+
   it('starts recognizing on admission, with no button press', async () => {
     const t = setup();
     await settle();
@@ -119,7 +142,7 @@ describe('realtime session', () => {
     expect(t.types()).toEqual([]);
     t.emit({ type: 'session.admitted', session: { status: 'active' } });
     expect(t.types()).toEqual(['slr.start']);
-    expect(t.states).toEqual(['connecting', 'waiting', 'signing']);
+    expect(t.states).toEqual(['waiting', 'signing']);
     t.session.close();
   });
 
@@ -140,7 +163,7 @@ describe('realtime session', () => {
     t.emit(done('item_1', 'Polar bear.'));
     expect(t.results).toEqual([{ text: 'Polar bear.', confidence: 0.65 }]);
     expect(t.texts).toEqual(['', 'Polar', 'Polar bear', 'Polar bear', 'Polar bear.']);
-    expect(t.states).toEqual(['connecting', 'signing', 'finishing', 'ready']);
+    expect(t.states).toEqual(['signing', 'finishing', 'ready']);
     expect(t.peer.closed).toBe(false);
     expect(t.ends).toEqual([]);
 
@@ -356,6 +379,23 @@ describe('realtime event logger', () => {
     log('out', { event_id: 'evt_1', type: 'slr.stop' });
     expect(lines[0]).toMatch(/^\[sign-speak rt\] \+ +\d+ms \d{4}-\d\d-\d\dT[\d:.]+Z <- \{"type":"slr.transcript.delta","item_id":"item_1","text":"Bear"\}$/);
     expect(lines[1]).toMatch(/-> \{"event_id":"evt_1","type":"slr.stop"\}$/);
+  });
+});
+
+describe('error log', () => {
+  it('prints name, message and stack of the error and of its cause', () => {
+    const cause = new TypeError('Failed to fetch');
+    const error = new SignSpeakError('network', 'Could not reach https://p/x', { cause });
+    const printed: string[] = [];
+    const summary = logSignSpeakError('the realtime session', error, (line) => printed.push(String(line)));
+    expect(summary).toBe('SignSpeakError [network]: Could not reach https://p/x (caused by TypeError: Failed to fetch)');
+    expect(printed[0]).toBe('[sign-speak] error in the realtime session: SignSpeakError [network]: Could not reach https://p/x');
+    expect(printed.join('\n')).toContain('caused by: TypeError: Failed to fetch');
+    expect(printed.some((line) => line.includes('    at '))).toBe(true);
+  });
+
+  it('copes with things that are not errors', () => {
+    expect(logSignSpeakError('x', 'just a string', () => {})).toBe('string: just a string');
   });
 });
 

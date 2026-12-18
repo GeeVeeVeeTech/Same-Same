@@ -191,6 +191,21 @@ describe('cross-origin access (web app on another origin)', () => {
     },
   );
 
+  it('allows a wildcard host for development tunnels, and nothing wider', async () => {
+    const { handle } = cors('https://*.on.expo.app');
+    const ok = ['https://c-someone-anonymous-8081.on.expo.app', 'https://a.b.on.expo.app'];
+    const no = ['https://on.expo.app', 'https://evil.example', 'https://x.on.expo.app.evil.example', 'http://x.on.expo.app', 'https://x.on.expo.app:444'];
+    for (const origin of ok) expect((await handle(preflight(origin))).status).toBe(204);
+    for (const origin of no) expect((await handle(preflight(origin))).status).toBe(403);
+  });
+
+  it('ignores entries that would allow every origin', () => {
+    expect(parseAllowedOrigins('*, https://*, *.example.com, https://ok.example, https://*.dev.example/')).toEqual([
+      'https://ok.example',
+      'https://*.dev.example',
+    ]);
+  });
+
   it('lets an allowed page read the answer, and still requires the app token', async () => {
     const { handle } = cors();
     const ok = await handle(post({ 'X-App-Token': TOKEN, Origin: 'http://localhost:8081' }));

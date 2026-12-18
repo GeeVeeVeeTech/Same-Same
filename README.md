@@ -57,7 +57,7 @@ Notes for testing ASL input:
 | `SIGN_SPEAK_APP_TOKEN` | Server only | The app token the proxy requires. |
 | `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Model for clip upload only. Default `iris.5.glance`. |
 | `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` | App | Optional. Set to `1` to use clip upload instead of realtime sessions (the fallback). |
-| `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. |
+| `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. `*` stands for the start of a host name (`https://*.on.expo.app` allows Expo tunnel addresses); use a wildcard on a development deployment only. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -94,7 +94,7 @@ The rate limit is held in memory, so each server instance counts separately. It 
 
 **The app token is not real security.** The app sends `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN`, which is bundled into the app like every `EXPO_PUBLIC_` value, so anyone who takes the app apart can read it. It stops drive-by use of the proxy URL and nothing more. The proper fix is per-user sign-in, or device attestation (App Attest on iOS, Play Integrity on Android).
 
-- **Other web origins (CORS):** a browser page on a different origin from the proxy (the web app on `localhost` calling a deployed proxy, or a web app hosted elsewhere) needs the proxy's permission. `localhost` on any port is always allowed; add others with `SIGN_SPEAK_ALLOWED_ORIGINS`. The same origin and the native apps do not need this. It is not access control: the app token is.
+- **Other web origins (CORS):** a browser page on a different origin from the proxy (the web app on `localhost` calling a deployed proxy, or a web app hosted elsewhere) needs the proxy's permission. `localhost` on any port is always allowed; add others with `SIGN_SPEAK_ALLOWED_ORIGINS`. To use the web app through the Expo tunnel, set `SIGN_SPEAK_ALLOWED_ORIGINS=https://*.on.expo.app` on a development deployment of the proxy and leave it unset in production. A bare `*` is ignored, so the variable cannot open the proxy to every origin. The same origin and the native apps do not need this. It is not access control: the app token is.
 
 `web.output` is set to `"server"` in `app.json`, which API routes require. Pages are rendered on the server first, where the device's colour scheme is unknown, so `useTheme` renders the light theme until the page has hydrated in the browser and then switches. A device in dark mode shows light for one frame on a full page load.
 
@@ -222,6 +222,7 @@ How a realtime session runs:
 - **Camera.** The front camera at 640x480 and 30 frames a second (requested as `ideal`, on web and native), with no audio. Sign-Speak's FAQ recommends about 640x480 over 1080p: recognition is several times faster and accuracy holds up.
 - **One session per answer.** The session is closed when the answer is submitted, when the signing screen closes (which includes Cancel and the round ending), when the app goes to the background, and after 20 seconds connected with nothing being signed.
 - **Attempts.** One attempt is one `slr.start` ... `slr.stop` utterance. The app sends `slr.stop` itself when the transcript goes quiet; Sign-Speak then sends the final text. Redo sends `slr.stop` and `slr.start` and ignores what the dropped utterance still sends (there is no cancel event, so a dropped utterance may still be billed).
+- **Error log.** In a development build, any error the signing flow catches is printed with its name, message and stack on lines starting `[sign-speak] error in`, and a one-line summary is added to the error sheet. Production builds show only the plain-language message.
 - **Event log.** In a development build, every raw event of a session is printed to the Metro terminal on a line starting `[sign-speak rt]`, with the time since the session started, the clock time, the direction and the untouched payload. Sign-Speak's docs do not say what an open, idle session costs, so none is left open.
 - **Limits chosen here:** 30 seconds to connect, 1.5 seconds of unchanged transcript to finish an attempt, 10 seconds for one attempt at most, 15 seconds to wait for the final text (after which the text received so far is used).
 - **No hint.** Realtime sessions take no `hint`, so the request cannot ask for a bare one or two word answer. The cleanup in `signedAnswer.ts` does that work alone.

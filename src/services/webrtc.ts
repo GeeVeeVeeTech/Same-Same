@@ -32,7 +32,7 @@ export async function openCamera(): Promise<StreamLike> {
   try {
     return await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS);
   } catch (cause) {
-    throw new SignSpeakError('camera', `Camera unavailable: ${String((cause as Error)?.name ?? cause)}`);
+    throw new SignSpeakError('camera', `Camera unavailable: ${String((cause as Error)?.name ?? '')} ${String((cause as Error)?.message ?? cause)}`, { cause });
   }
 }
 

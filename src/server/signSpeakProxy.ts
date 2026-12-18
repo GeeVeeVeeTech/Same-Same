@@ -185,9 +185,29 @@ export function createSignSpeakProxy(options: ProxyOptions): (request: Request) 
 /** Browser dev servers (`npx expo start --web`), on any port. */
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-/** Reads SIGN_SPEAK_ALLOWED_ORIGINS: a comma-separated list of origins, e.g. "https://same-same.example". */
+/**
+ * Reads SIGN_SPEAK_ALLOWED_ORIGINS: a comma-separated list of origins, e.g.
+ * "https://same-same.example, https://*.on.expo.app".
+ *
+ * `*` stands for one or more host name labels, so "https://*.on.expo.app"
+ * allows every Expo tunnel address. Use a wildcard only on a development
+ * deployment. An entry must start with http:// or https:// and name a host: a
+ * bare "*" is ignored, so the variable cannot open the proxy to every origin.
+ */
 export function parseAllowedOrigins(value: string | undefined): string[] {
-  return (value ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
+  return (value ?? '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, '').toLowerCase())
+    .filter((o) => /^https?:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?$/.test(o));
+}
+
+function originAllowed(origin: string, allowedOrigins: readonly string[]): boolean {
+  const lower = origin.toLowerCase();
+  return allowedOrigins.some((entry) => {
+    if (!entry.includes('*')) return entry === lower;
+    const pattern = entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace('*', '[a-z0-9-]+(?:\\.[a-z0-9-]+)*');
+    return new RegExp(`^${pattern}$`).test(lower);
+  });
 }
 
 /**
@@ -196,7 +216,8 @@ export function parseAllowedOrigins(value: string | undefined): string[] {
  * A browser only needs this when the page and the proxy are on different
  * origins: the web app on localhost calling a deployed proxy, or a web app
  * hosted somewhere other than the proxy. The same origin and the native apps
- * never need it. Allowed: localhost on any port, plus `allowedOrigins`.
+ * never need it. Allowed: localhost on any port, plus `allowedOrigins`
+ * (from parseAllowedOrigins).
  *
  * This is not access control. The app token is; anything that is not a browser
  * ignores CORS. A preflight (OPTIONS) is answered here and never reaches `handle`.
@@ -207,7 +228,7 @@ export function withCors(
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     const origin = request.headers.get('origin') ?? '';
-    const allowed = origin !== '' && (LOCAL_ORIGIN.test(origin) || allowedOrigins.includes(origin));
+    const allowed = origin !== '' && (LOCAL_ORIGIN.test(origin) || originAllowed(origin, allowedOrigins));
     if (request.method === 'OPTIONS') {
       if (!allowed) return json(403, 'origin_not_allowed', 'This origin may not call the proxy.');
       return new Response(null, {
