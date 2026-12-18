@@ -6,21 +6,24 @@ import { RADIUS, SPACE, useTheme } from '@/theme';
 interface TimerProps {
   remainingSeconds: number;
   compact?: boolean;
+  /** The clock is stopped (the player is signing an answer). */
+  paused?: boolean;
 }
 
 /**
  * Countdown display. Urgency is shown three ways, none of them audio:
  * colour, a text label ("Hurry", "Last seconds"), and a thicker border.
  */
-export function Timer({ remainingSeconds, compact }: TimerProps) {
+export function Timer({ remainingSeconds, compact, paused }: TimerProps) {
   const { colors, stroke } = useTheme();
   const phase = timerPhase(remainingSeconds);
   const bg =
     phase === 'critical' || phase === 'done' ? colors.danger : phase === 'warning' ? colors.warning : colors.surface;
   const fg =
     phase === 'critical' || phase === 'done' ? colors.onDanger : phase === 'warning' ? colors.onWarning : colors.text;
-  const label =
-    phase === 'done' ? "Time's up" : phase === 'critical' ? 'Last seconds' : phase === 'warning' ? 'Hurry' : 'Time left';
+  const label = paused
+    ? '❚❚ Paused'
+    : phase === 'done' ? "Time's up" : phase === 'critical' ? 'Last seconds' : phase === 'warning' ? 'Hurry' : 'Time left';
 
   return (
     <View

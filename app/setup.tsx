@@ -1,14 +1,13 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { EmptyState } from '@/components/EmptyState';
-import { TIME_UP_PHRASE, letterPhrase, prefetchSigns, timerPhrase } from '@/components/Mascot';
 import { RoundStartInterstitial } from '@/components/RoundStartInterstitial';
 import { Body, Heading, Screen } from '@/components/Screen';
-import { TIMER_OPTIONS_SECONDS, WARNING_MARKS_SECONDS, formatTime, spokenTime } from '@/game';
+import { TIMER_OPTIONS_SECONDS, formatTime, spokenTime } from '@/game';
 import { haptic } from '@/haptics';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
@@ -25,17 +24,6 @@ export default function SetupScreen() {
   const roundError = useGameStore((s) => s.roundError);
   const abandonRound = useGameStore((s) => s.abandonRound);
   const [starting, setStarting] = useState(false);
-
-  // Generate Marley's clips for this round while the player gets ready.
-  useEffect(() => {
-    if (!round) return;
-    prefetchSigns([
-      letterPhrase(round.letter),
-      ...round.categories.map((c) => c.text),
-      ...WARNING_MARKS_SECONDS.map(timerPhrase),
-      TIME_UP_PHRASE,
-    ]);
-  }, [round]);
 
   // Opened with no round (e.g. a reload on web): go home. Later changes navigate explicitly.
   const [missingAtMount] = useState(() => (!round && !roundError) || status !== 'setup');

@@ -80,4 +80,24 @@ describe('game store', () => {
     expect(state().roundError).toBeNull();
     expect(state().round).not.toBeNull();
   });
+
+  it('pauses the timer while the player signs and resumes with the same time left', () => {
+    state().prepareRound();
+    state().startRound(0);
+    state().pauseTimer(30_000);
+    expect(state().endsAt).toBeNull();
+    expect(state().pausedRemainingMs).toBe(150_000);
+
+    // A second pause, or a long wait, changes nothing.
+    state().pauseTimer(90_000);
+    expect(state().pausedRemainingMs).toBe(150_000);
+
+    state().resumeTimer(100_000);
+    expect(state().endsAt).toBe(250_000);
+    expect(state().pausedRemainingMs).toBeNull();
+
+    // Resuming when not paused is a no-op.
+    state().resumeTimer(999_000);
+    expect(state().endsAt).toBe(250_000);
+  });
 });

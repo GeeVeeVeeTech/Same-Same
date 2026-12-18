@@ -31,8 +31,6 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-video",
-      "expo-asset",
       [
         "expo-splash-screen",
         {

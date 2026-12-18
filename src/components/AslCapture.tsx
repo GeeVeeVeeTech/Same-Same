@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { haptic } from '@/haptics';
@@ -8,10 +8,9 @@ import {
   SignSpeakError,
   describeSignSpeakError,
   isLowConfidence,
-  type RecognitionResult,
   type SignSpeakService,
 } from '@/services';
-import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
+import { RADIUS, SPACE, useTheme } from '@/theme';
 
 import { Button } from './Button';
 import { EmptyState } from './EmptyState';
@@ -24,8 +23,8 @@ interface AslCaptureProps {
   letter: string;
   service: SignSpeakService;
   remainingSeconds: number;
-  /** The player confirmed this text as their answer. */
-  onAccept: (text: string) => void;
+  /** Recognition returned text. It is submitted as the answer straight away. */
+  onAccept: (text: string, lowConfidence: boolean) => void;
   /** Switch this answer to the keyboard. `reason` explains why, when it was not the player's choice. */
   onUseKeyboard: (reason?: string) => void;
   onClose: () => void;
@@ -39,7 +38,6 @@ type Phase =
   | { name: 'ready' }
   | { name: 'recording' }
   | { name: 'recognizing' }
-  | { name: 'review'; result: RecognitionResult; low: boolean }
   | { name: 'error'; message: string };
 
 /** Longest clip sent for recognition. One word or a short fingerspelling fits easily. */
@@ -47,8 +45,9 @@ const MAX_CLIP_SECONDS = 8;
 const CAN_RECORD = Platform.OS !== 'web'; // expo-camera cannot record video on web
 
 /**
- * Records the player signing, sends the clip for recognition, and lets them
- * accept, edit or retry the recognized text. Every failure path offers typing instead.
+ * Records the player signing and sends the clip for recognition. The recognized
+ * word is submitted as the answer at once. Every failure path offers typing instead.
+ * The round timer is paused by the caller while this sheet is open.
  */
 export function AslCapture(props: AslCaptureProps) {
   return (
@@ -70,11 +69,10 @@ function AslCaptureBody({
   const closed = useRef(true);
   const [cameraReady, setCameraReady] = useState(false);
   const [phase, setPhase] = useState<Phase>({ name: 'ready' });
-  const [draft, setDraft] = useState('');
 
-  const notify = useRef({ onRecognizingChange, onRecognitionOutcome });
+  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept });
   useEffect(() => {
-    notify.current = { onRecognizingChange, onRecognitionOutcome };
+    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept };
   });
 
   // Stop the camera and any request when the sheet closes.
@@ -107,11 +105,9 @@ function AslCaptureBody({
           { signal: controller.signal, hint: `One word or short phrase starting with ${letter}. Category: ${categoryText}.` },
         );
         if (controller.signal.aborted) return;
-        const low = isLowConfidence(result);
-        setDraft(result.text);
-        setPhase({ name: 'review', result, low });
         notify.current.onRecognizingChange?.(false);
-        notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'recognized', lowConfidence: low }));
+        // No review step: the recognized word is the answer. The caller closes the sheet.
+        notify.current.onAccept(result.text, isLowConfidence(result));
       } catch (error) {
         notify.current.onRecognizingChange?.(false);
         if (controller.signal.aborted || (error instanceof SignSpeakError && error.code === 'aborted')) return;
@@ -163,16 +159,16 @@ function AslCaptureBody({
               size={56}
               animated
             />
-            <Timer remainingSeconds={remainingSeconds} compact />
+            <Timer remainingSeconds={remainingSeconds} compact paused />
           </View>
 
           <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.text }]}>
             {phase.name === 'recording'
               ? 'Recording. Sign your answer, then stop.'
               : phase.name === 'recognizing'
-                ? 'Recognizing your signing…'
+                ? 'Recognizing your signing. Your answer is entered as soon as it comes back.'
                 : phase.name === 'ready'
-                  ? `Sign something that starts with ${letter}.`
+                  ? `The timer is paused. Sign something that starts with ${letter}.`
                   : ''}
           </Text>
 
@@ -262,38 +258,6 @@ function AslCaptureBody({
             />
           ) : null}
 
-          {phase.name === 'review' ? (
-            <View style={styles.block}>
-              {phase.low ? (
-                <View style={[styles.banner, { backgroundColor: colors.warning }]}>
-                  <Text style={[styles.bannerText, { color: colors.onWarning }]}>
-                    ⚠ Low confidence. Check the text, fix it, or sign again.
-                  </Text>
-                </View>
-              ) : null}
-              <Text style={[styles.label, { color: colors.textMuted }]}>Recognized text (you can edit it)</Text>
-              <View style={styles.resultRow}>
-                <Mascot state={mascotForRecognition({ kind: 'recognized', lowConfidence: phase.low })} size={56} animated />
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                autoCapitalize="words"
-                autoCorrect={false}
-                maxLength={60}
-                accessibilityLabel="Recognized text. Edit if it is wrong."
-                style={[styles.input, styles.resultInput, { color: colors.text, borderColor: phase.low ? colors.text : colors.border, borderWidth: phase.low ? stroke + 2 : stroke, backgroundColor: colors.surface }]}
-              />
-              </View>
-              {typeof phase.result.confidence === 'number' ? (
-                <Text style={[styles.sub, { color: colors.textMuted }]}>
-                  Confidence: {Math.round(phase.result.confidence * 100)}%
-                </Text>
-              ) : null}
-              <Button label="Use this answer" disabled={draft.trim() === ''} onPress={() => onAccept(draft)} />
-              <Button label="Sign again" variant="secondary" onPress={() => setPhase({ name: 'ready' })} />
-            </View>
-          ) : null}
-
           {phase.name === 'error' ? (
             <EmptyState
               title="That did not work"
@@ -326,15 +290,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800' },
   sub: { fontSize: 16 },
   body: { fontSize: 18, lineHeight: 26 },
-  label: { fontSize: 15, fontWeight: '700' },
   block: { gap: SPACE.md },
   cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: 380, alignSelf: 'center' },
   camera: { flex: 1 },
   recBadge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
   recText: { fontSize: 16, fontWeight: '800' },
-  banner: { borderRadius: RADIUS, padding: SPACE.md },
-  bannerText: { fontSize: 17, fontWeight: '700' },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  resultInput: { flex: 1 },
-  input: { minHeight: TOUCH, borderRadius: RADIUS, paddingHorizontal: SPACE.md, fontSize: 22 },
 });

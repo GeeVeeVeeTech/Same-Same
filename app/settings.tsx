@@ -77,8 +77,7 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <Heading>Marley and feedback</Heading>
-        <Toggle field="marleySigns" label="Marley signs" detail="Signing clips for the letter, categories and timer calls." />
+        <Heading>Feedback</Heading>
         <Toggle field="hapticsEnabled" label="Vibration" detail="Backs up timer warnings and round end. Everything is also shown on screen." />
         <Toggle field="highContrast" label="High contrast" detail="Stronger colours and thicker outlines. Your system setting is always respected." />
       </View>
@@ -90,7 +89,7 @@ export default function SettingsScreen() {
             ? 'Connected: a Sign-Speak key or proxy is configured.'
             : 'No Sign-Speak key is configured, so the mock service is used.'}
         </Body>
-        <Toggle field="useMockAsl" label="Use mock service" detail="Fake recognition and a placeholder signing clip. For development and demos." />
+        <Toggle field="useMockAsl" label="Use mock service" detail="Fake sign recognition, with no camera clip sent anywhere. For development and demos." />
       </View>
 
       <Button label="Reset to defaults" variant="secondary" onPress={resetSettings} />

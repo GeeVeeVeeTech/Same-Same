@@ -22,11 +22,9 @@ import {
 
 export interface Settings extends RoundConfig {
   defaultInputMode: InputMode;
-  /** Use the mock Sign-Speak services (recognition and avatar) even when a Sign-Speak key is configured. */
+  /** Use the mock Sign-Speak recognition service even when a Sign-Speak key is configured. */
   useMockAsl: boolean;
   hapticsEnabled: boolean;
-  /** Marley signs the letter, categories and timer calls (generated clips). */
-  marleySigns: boolean;
   /** Force the high-contrast palette. The system setting is honoured either way. */
   highContrast: boolean;
 }
@@ -36,7 +34,6 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultInputMode: 'keyboard',
   useMockAsl: false,
   hapticsEnabled: true,
-  marleySigns: true,
   highContrast: false,
 };
 
@@ -51,6 +48,8 @@ interface GameState {
   inputModes: Record<string, InputMode>;
   /** Wall-clock time (ms) the round ends. Set when play starts. */
   endsAt: number | null;
+  /** Milliseconds left while the timer is paused (the player is signing). Null when running. */
+  pausedRemainingMs: number | null;
   finishReason: FinishReason | null;
   result: PlayerScore | null;
   /** Why a round could not be dealt (e.g. the category bank is too small). */
@@ -67,6 +66,9 @@ interface GameState {
   startRound: (now?: number) => void;
   setAnswer: (categoryId: string, text: string) => void;
   setInputMode: (categoryId: string, mode: InputMode) => void;
+  /** Stops the clock, e.g. while the player signs an answer. */
+  pauseTimer: (now?: number) => void;
+  resumeTimer: (now?: number) => void;
   finishRound: (reason: FinishReason) => void;
   abandonRound: () => void;
 }
@@ -80,6 +82,7 @@ const CLEARED = {
   answers: {},
   inputModes: {},
   endsAt: null,
+  pausedRemainingMs: null,
   finishReason: null,
   result: null,
   roundError: null,
@@ -122,6 +125,7 @@ export const useGameStore = create<GameState>()(
           answers: {},
           inputModes: Object.fromEntries(timed.categories.map((c) => [c.id, settings.defaultInputMode])),
           endsAt: now + timed.timerSeconds * 1000,
+          pausedRemainingMs: null,
           finishReason: null,
           result: null,
         });
@@ -130,10 +134,22 @@ export const useGameStore = create<GameState>()(
         set((s) => (s.status === 'playing' ? { answers: { ...s.answers, [categoryId]: text } } : {})),
       setInputMode: (categoryId, mode) =>
         set((s) => ({ inputModes: { ...s.inputModes, [categoryId]: mode } })),
+      pauseTimer: (now = Date.now()) =>
+        set((s) =>
+          s.status === 'playing' && s.endsAt !== null
+            ? { pausedRemainingMs: Math.max(0, s.endsAt - now), endsAt: null }
+            : {},
+        ),
+      resumeTimer: (now = Date.now()) =>
+        set((s) =>
+          s.status === 'playing' && s.pausedRemainingMs !== null
+            ? { endsAt: now + s.pausedRemainingMs, pausedRemainingMs: null }
+            : {},
+        ),
       finishRound: (reason) => {
         const { round, answers, status } = get();
         if (!round || status !== 'playing') return;
-        set({ status: 'finished', finishReason: reason, endsAt: null, result: scoreSolo(round, answers, scorer) });
+        set({ status: 'finished', finishReason: reason, endsAt: null, pausedRemainingMs: null, result: scoreSolo(round, answers, scorer) });
       },
       abandonRound: () => set({ ...CLEARED }),
     }),

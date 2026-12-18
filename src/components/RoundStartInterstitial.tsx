@@ -5,26 +5,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { haptic } from '@/haptics';
 import { SPACE, useTheme } from '@/theme';
 
-import { Mascot, letterPhrase, useSignClip } from './Mascot';
-import { SignClipPlayer } from './Mascot/SignClipPlayer';
+import { Mascot, letterPhrase } from './Mascot';
 
 interface RoundStartInterstitialProps {
   letter: string;
-  /** Called once: when the time is up, the clip ends, or the player taps. */
+  /** Called once: when the time is up or the player taps. */
   onDone: () => void;
 }
 
-/** Shown this long with no clip. */
 const SHOW_MS = 2500;
-/** With a clip, wait for it to finish, but never longer than this. */
-const MAX_WITH_CLIP_MS = 8000;
 
-/** Full-screen "get ready" moment before the timer starts: Marley, the letter, and its sign. */
+/** Full-screen "get ready" moment before the timer starts: Marley and the letter. */
 export function RoundStartInterstitial({ letter, onDone }: RoundStartInterstitialProps) {
   const { colors } = useTheme();
-  const clip = useSignClip(letterPhrase(letter));
-  const hasClip = clip.status === 'ready';
-
   const finished = useRef(false);
   const done = useRef(onDone);
   useEffect(() => {
@@ -40,9 +33,9 @@ export function RoundStartInterstitial({ letter, onDone }: RoundStartInterstitia
     haptic('warning');
   }, []);
   useEffect(() => {
-    const timer = setTimeout(finish, hasClip ? MAX_WITH_CLIP_MS : SHOW_MS);
+    const timer = setTimeout(finish, SHOW_MS);
     return () => clearTimeout(timer);
-  }, [hasClip, finish]);
+  }, [finish]);
 
   return (
     <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={finish}>
@@ -55,9 +48,6 @@ export function RoundStartInterstitial({ letter, onDone }: RoundStartInterstitia
           <Mascot state="alert" size={180} animated />
           <Text style={[styles.kicker, { color: colors.textMuted }]}>Your letter</Text>
           <Text style={[styles.letter, { color: colors.primary }]}>{letter}</Text>
-          {hasClip ? (
-            <SignClipPlayer uri={clip.source.uri} label={letterPhrase(letter)} width={120} height={160} onEnd={finish} />
-          ) : null}
           <Text style={[styles.skip, { color: colors.textMuted }]}>Tap to skip</Text>
         </SafeAreaView>
       </Pressable>

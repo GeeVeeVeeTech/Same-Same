@@ -18,8 +18,6 @@ import { MASCOT_LABELS, type MascotState } from './mascotState';
 
 export * from './mascotState';
 export * from './phrases';
-export { SignPanel } from './SignPanel';
-export { prefetchSigns, useSignClip } from './useSignClip';
 export { MascotWatermark } from './MascotWatermark';
 
 interface MascotProps {

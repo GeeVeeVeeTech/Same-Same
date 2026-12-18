@@ -15,8 +15,6 @@ interface CategoryRowProps {
   mode: InputMode;
   /** Shown under the input, e.g. why signing fell back to typing. */
   notice?: string;
-  /** Marley is currently signing this category. */
-  highlighted?: boolean;
   onChangeAnswer: (categoryId: string, text: string) => void;
   onChangeMode: (categoryId: string, mode: InputMode) => void;
   onRequestSign: (categoryId: string) => void;
@@ -25,7 +23,7 @@ interface CategoryRowProps {
 }
 
 function CategoryRowInner({
-  index, category, letter, answer, mode, notice, highlighted,
+  index, category, letter, answer, mode, notice,
   onChangeAnswer, onChangeMode, onRequestSign, onCommit,
 }: CategoryRowProps) {
   const { colors, stroke } = useTheme();
@@ -38,7 +36,7 @@ function CategoryRowInner({
     <View
       style={[
         styles.row,
-        { backgroundColor: colors.surface, borderColor: highlighted ? colors.primary : colors.border, borderWidth: highlighted ? stroke + 2 : stroke },
+        { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke },
       ]}>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>

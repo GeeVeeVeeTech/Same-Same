@@ -137,7 +137,7 @@ export interface SignSpeakClientConfig {
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** Fields shared by every Sign-Speak background job (translations, generations). */
+/** Fields shared by every Sign-Speak background job. */
 export interface SignSpeakJob {
   id: string;
   status: 'queued' | 'in_progress' | 'completed' | 'failed' | 'canceled';
@@ -197,7 +197,6 @@ export interface RunJobParams {
 
 /**
  * Creates a Sign-Speak background job and polls it until it completes.
- * Shared by recognition (here) and avatar generation (./signSpeakAvatar.ts).
  * Resolves with the completed job; rejects with SignSpeakError otherwise.
  */
 export async function runSignSpeakJob<T extends SignSpeakJob>(
@@ -343,7 +342,6 @@ export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignS
  *
  * TODO(proxy): build the server. It needs to forward
  *   POST /sign/translations, GET /sign/translations/:id, POST /sign/translations/:id/cancel
- *   (and the same three under /sign/generations for Marley's signing)
  * to https://api.sign-speak.com/v1 with `Authorization: Bearer <secret key>`,
  * and should authenticate the app's users and rate-limit them.
  */

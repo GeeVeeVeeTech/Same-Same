@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
-import { Mascot, MascotWatermark, ROUND_OVER_PHRASE, SignPanel, TIME_UP_PHRASE, mascotForScore } from '@/components/Mascot';
+import { Mascot, MascotWatermark, mascotForScore } from '@/components/Mascot';
 import { Heading, Screen } from '@/components/Screen';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
@@ -23,11 +23,10 @@ export default function ResultsScreen() {
 
   const timeUp = finishReason === 'time-up';
   const max = round.categories.length;
-  const phrase = timeUp ? TIME_UP_PHRASE : ROUND_OVER_PHRASE;
 
   return (
     <Screen>
-      {/* Round end is announced visually: a full-width banner plus Marley signing it. */}
+      {/* Round end is announced visually: a full-width banner, then Marley's reaction to the score. */}
       <View
         accessible
         accessibilityRole="alert"
@@ -40,7 +39,6 @@ export default function ResultsScreen() {
       <View style={styles.hero}>
         <Mascot state={mascotForScore(result.total, max)} size={200} animated />
       </View>
-      <SignPanel signText={phrase} caption={`${phrase} You scored ${result.total} of ${max}.`} />
 
       <View
         accessible

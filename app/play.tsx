@@ -9,8 +9,6 @@ import { CategoryRow } from '@/components/CategoryRow';
 import {
   Mascot,
   REACTION_MS,
-  SignPanel,
-  letterPhrase,
   mascotForPlay,
   reactionForAnswer,
   timerPhrase,
@@ -40,15 +38,16 @@ export default function PlayScreen() {
   const setInputMode = useGameStore((s) => s.setInputMode);
   const finishRound = useGameStore((s) => s.finishRound);
   const abandonRound = useGameStore((s) => s.abandonRound);
+  const pauseTimer = useGameStore((s) => s.pauseTimer);
+  const resumeTimer = useGameStore((s) => s.resumeTimer);
 
   // Opened with no round in play (e.g. a reload on web): go home.
   const [missingAtMount] = useState(() => !round || status !== 'playing');
 
   const [signingFor, setSigningFor] = useState<string | null>(null);
   const [notices, setNotices] = useState<Record<string, string>>({});
-  // Signing panel: intro (0 = letter, 1..n = categories) and timer warnings.
+  // Timer warnings show as a banner under the header.
   // Docked mascot: thinking / success / retry / alert / idle, from mascotForPlay().
-  const [introIndex, setIntroIndex] = useState<number | null>(0);
   const [warning, setWarning] = useState<number | null>(null);
   const [reaction, setReaction] = useState<MascotReaction | null>(null);
   const [recognizing, setRecognizing] = useState(false);
@@ -97,6 +96,20 @@ export default function PlayScreen() {
     [useMockAsl],
   );
 
+  // The clock stops while the player signs, and starts again when the sheet closes.
+  const openSigning = useCallback(
+    (categoryId: string) => {
+      pauseTimer();
+      setSigningFor(categoryId);
+    },
+    [pauseTimer],
+  );
+  const closeSigning = useCallback(() => {
+    setSigningFor(null);
+    setRecognizing(false);
+    resumeTimer();
+  }, [resumeTimer]);
+
   const onChangeMode = useCallback(
     (categoryId: string, mode: InputMode) => {
       haptic('tap');
@@ -113,28 +126,9 @@ export default function PlayScreen() {
   if (missingAtMount) return <Redirect href="/" />;
   if (!round) return null;
 
-  const introItems = [letterPhrase(round.letter), ...round.categories.map((c) => c.text)];
-  const introCategoryId = introIndex !== null && introIndex > 0 ? round.categories[introIndex - 1]?.id : undefined;
   const signingCategory = round.categories.find((c) => c.id === signingFor);
 
-  let signing = null;
-  if (warning !== null) {
-    signing = (
-      <SignPanel
-        tone={warning <= CRITICAL_PHASE_SECONDS ? 'critical' : 'warning'}
-        caption={`⚠ ${timerPhrase(warning)}!`}
-        signText={timerPhrase(warning)}
-      />
-    );
-  } else if (introIndex !== null) {
-    signing = (
-      <SignPanel
-        caption={introIndex === 0 ? introItems[0] : `${introIndex} of ${round.categories.length}: ${introItems[introIndex]}`}
-        signText={introItems[introIndex]}
-        onSignEnd={() => setIntroIndex((i) => (i === null || i + 1 >= introItems.length ? null : i + 1))}
-      />
-    );
-  }
+  const critical = warning !== null && warning <= CRITICAL_PHASE_SECONDS;
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -150,12 +144,21 @@ export default function PlayScreen() {
             {/* Marley is docked beside the timer, never over the answers. */}
             <View style={styles.dock}>
               <Mascot state={mascotForPlay({ recognizing, reaction, remainingSeconds: remaining })} size={56} animated />
-              <Timer remainingSeconds={remaining} />
+              <Timer remainingSeconds={remaining} paused={signingFor !== null} />
             </View>
           </View>
-          {signing}
-          {introIndex !== null && warning === null ? (
-            <Button label="Skip signed intro" variant="secondary" onPress={() => setIntroIndex(null)} />
+          {warning !== null ? (
+            <View
+              accessible
+              accessibilityRole="alert"
+              style={[
+                styles.warning,
+                { backgroundColor: critical ? colors.danger : colors.warning, borderColor: critical ? colors.onDanger : colors.onWarning },
+              ]}>
+              <Text style={[styles.warningText, { color: critical ? colors.onDanger : colors.onWarning }]}>
+                ⚠ {timerPhrase(warning)}!
+              </Text>
+            </View>
           ) : null}
         </View>
 
@@ -169,10 +172,9 @@ export default function PlayScreen() {
               answer={answers[category.id] ?? ''}
               mode={inputModes[category.id] ?? 'keyboard'}
               notice={notices[category.id]}
-              highlighted={category.id === introCategoryId}
               onChangeAnswer={setAnswer}
               onChangeMode={onChangeMode}
-              onRequestSign={setSigningFor}
+              onRequestSign={openSigning}
               onCommit={onCommit}
             />
           ))}
@@ -196,14 +198,19 @@ export default function PlayScreen() {
         letter={round.letter}
         service={service}
         remainingSeconds={remaining}
-        onClose={() => setSigningFor(null)}
+        onClose={closeSigning}
         onRecognizingChange={setRecognizing}
         onRecognitionOutcome={react}
-        onAccept={(text) => {
+        onAccept={(text, lowConfidence) => {
           if (!signingCategory) return;
+          // Submitted as soon as the word comes back; then straight back to the list.
           setAnswer(signingCategory.id, text);
-          setSigningFor(null);
-          onCommit(signingCategory.id, checkAnswer(text, round.letter));
+          setNotices((n) => ({
+            ...n,
+            [signingCategory.id]: lowConfidence ? 'Marley was not sure about this one. Check it, or sign again.' : '',
+          }));
+          react(lowConfidence ? 'retry' : reactionForAnswer(checkAnswer(text, round.letter)));
+          closeSigning();
         }}
         onUseKeyboard={(reason) => {
           if (!signingCategory) return;
@@ -211,7 +218,7 @@ export default function PlayScreen() {
           if (reason) {
             setNotices((n) => ({ ...n, [signingCategory.id]: reason }));
           }
-          setSigningFor(null);
+          closeSigning();
         }}
       />
     </SafeAreaView>
@@ -222,6 +229,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { padding: SPACE.md, gap: SPACE.sm },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  warning: { borderRadius: RADIUS, borderWidth: 3, padding: SPACE.md, alignItems: 'center' },
+  warningText: { fontSize: 20, fontWeight: '800' },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, fontWeight: '900' },
