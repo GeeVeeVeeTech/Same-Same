@@ -103,14 +103,24 @@ export interface CaptureModeInput {
 }
 
 /**
- * How the player's signing reaches Sign-Speak:
+ * How the player's signing reaches Sign-Speak, and why:
  *   realtime  a live WebRTC session with interim text (the default)
  *   clip      record a clip, upload it, poll for the result. Used when the flag
  *             asks for it, when this build has no WebRTC, and for the mock.
  */
-export function chooseCaptureMode({ mode, forceClipUpload, webrtcAvailable: available }: CaptureModeInput): CaptureMode {
-  if (mode !== 'proxy' && mode !== 'direct') return 'clip';
-  return forceClipUpload || !available ? 'clip' : 'realtime';
+export function explainCaptureMode({ mode, forceClipUpload, webrtcAvailable: available }: CaptureModeInput): {
+  capture: CaptureMode;
+  reason: string;
+} {
+  if (mode === 'mock') return { capture: 'clip', reason: 'the mock service is in use (the Settings toggle, or a development build with no proxy URL and no direct key)' };
+  if (mode === 'unconfigured') return { capture: 'clip', reason: 'EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL is not set in this build' };
+  if (forceClipUpload) return { capture: 'clip', reason: 'EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD=1' };
+  if (!available) return { capture: 'clip', reason: 'WebRTC is not available here (Expo Go, or a browser without camera access)' };
+  return { capture: 'realtime', reason: mode === 'proxy' ? 'client secrets come from the proxy' : 'client secrets are minted with the development key' };
+}
+
+export function chooseCaptureMode(input: CaptureModeInput): CaptureMode {
+  return explainCaptureMode(input).capture;
 }
 
 /**
@@ -120,7 +130,12 @@ export function chooseCaptureMode({ mode, forceClipUpload, webrtcAvailable: avai
  */
 export function getRealtimeMinter({ useMock }: { useMock: boolean }): MintClientSecret | null {
   const mode = useMock ? 'mock' : signSpeakMode;
-  if (chooseCaptureMode({ mode, forceClipUpload: FORCE_CLIP_UPLOAD, webrtcAvailable: webrtcAvailable() }) !== 'realtime') return null;
+  const { capture, reason } = explainCaptureMode({ mode, forceClipUpload: FORCE_CLIP_UPLOAD, webrtcAvailable: webrtcAvailable() });
+  // Not during server rendering, where there is never a camera and the answer means nothing.
+  if (__DEV__ && typeof window !== 'undefined') {
+    console.log(`[sign-speak] capture path: ${capture} (service mode: ${mode}). Reason: ${reason}.`);
+  }
+  if (capture !== 'realtime') return null;
   if (mode === 'proxy') return createProxyMinter(PROXY_URL as string, APP_TOKEN);
   return __DEV__ && DEV_API_KEY ? createDirectMinter(DEV_API_KEY) : null;
 }

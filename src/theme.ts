@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
 
 import { useGameStore } from '@/store/gameStore';
@@ -75,8 +75,25 @@ export interface Theme {
   stroke: number;
 }
 
+const subscribeNever = () => () => {};
+
+/**
+ * False while React renders on the server and while it hydrates that HTML in
+ * the browser; true from the next render on. Always true on iOS and Android,
+ * where nothing is hydrated.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeNever, () => true, () => false);
+}
+
 export function useTheme(): Theme {
-  const isDark = useColorScheme() === 'dark';
+  // The server cannot know the device's colour scheme, so it renders light. The
+  // browser's first render must produce the same HTML or React reports a
+  // hydration mismatch. So the scheme is only read once hydration is done; a
+  // device in dark mode shows light for one frame on a full page load.
+  const hydrated = useHydrated();
+  const scheme = useColorScheme();
+  const isDark = hydrated && scheme === 'dark';
   const systemHigh = useSystemHighContrast();
   const forcedHigh = useGameStore((s) => s.settings.highContrast);
   const highContrast = systemHigh || forcedHigh;

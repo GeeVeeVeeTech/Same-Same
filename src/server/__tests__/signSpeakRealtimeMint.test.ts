@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { parseAllowedOrigins, withCors } from '../signSpeakProxy';
 import { createRealtimeMintHandler } from '../signSpeakRealtimeMint';
 
 const KEY = 's8k_sk_test-secret-key';
@@ -155,5 +156,59 @@ describe('realtime client secret route', () => {
     const { handle } = setup({}, () => Response.json({ id: 'x' }, { status: 201 }));
     expect((await handle(post())).status).toBe(502);
     expect((await handle(new Request(URL, { headers: { 'X-App-Token': TOKEN } }))).status).toBe(404);
+  });
+});
+
+describe('cross-origin access (web app on another origin)', () => {
+  const cors = (allowed?: string) => {
+    const { handle, calls } = setup();
+    return { handle: withCors(handle, parseAllowedOrigins(allowed)), calls };
+  };
+  const preflight = (origin: string) =>
+    new Request(URL, {
+      method: 'OPTIONS',
+      headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-app-token' },
+    });
+
+  it.each(['http://localhost:8081', 'http://127.0.0.1:19006', 'https://game.example'])('answers the preflight for %s', async (origin) => {
+    const { handle, calls } = cors('https://game.example/, https://other.example');
+    const response = await handle(preflight(origin));
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe(origin);
+    expect(response.headers.get('access-control-allow-headers')).toContain('X-App-Token');
+    expect(response.headers.get('access-control-allow-methods')).toContain('POST');
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each(['https://evil.example', 'http://localhost.evil.example', 'https://game.example.evil.example'])(
+    'refuses the preflight for %s',
+    async (origin) => {
+      const { handle, calls } = cors('https://game.example');
+      const response = await handle(preflight(origin));
+      expect(response.status).toBe(403);
+      expect(response.headers.get('access-control-allow-origin')).toBeNull();
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('lets an allowed page read the answer, and still requires the app token', async () => {
+    const { handle } = cors();
+    const ok = await handle(post({ 'X-App-Token': TOKEN, Origin: 'http://localhost:8081' }));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost:8081');
+    expect((await ok.json()).client_secret.value).toBe('s8k_cs_abc');
+
+    const noToken = await handle(post({ Origin: 'http://localhost:8081' }));
+    expect(noToken.status).toBe(401);
+  });
+
+  it('adds nothing for other origins or for callers that are not browsers', async () => {
+    const { handle } = cors();
+    const callers: Record<string, string>[] = [{ 'X-App-Token': TOKEN, Origin: 'https://evil.example' }, { 'X-App-Token': TOKEN }];
+    for (const headers of callers) {
+      const response = await handle(post(headers));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('access-control-allow-origin')).toBeNull();
+    }
   });
 });

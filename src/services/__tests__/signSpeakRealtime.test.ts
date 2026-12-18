@@ -7,7 +7,7 @@ import {
   type PeerLike,
   type RealtimeOptions,
 } from '../signSpeakRealtime';
-import { chooseCaptureMode } from '../index';
+import { chooseCaptureMode, explainCaptureMode } from '../index';
 
 const SECRET: ClientSecret = { value: 's8k_cs_abc', iceServers: [{ urls: 'turn:t.example' }] };
 const CALL = 'https://api.sign-speak.com/v1/realtime/calls/call_1';
@@ -381,6 +381,12 @@ describe('proxy minter', () => {
 
 describe('chooseCaptureMode', () => {
   const on = { forceClipUpload: false, webrtcAvailable: true };
+  it('says why a path was chosen', () => {
+    expect(explainCaptureMode({ mode: 'proxy', ...on })).toEqual({ capture: 'realtime', reason: 'client secrets come from the proxy' });
+    expect(explainCaptureMode({ mode: 'mock', ...on }).reason).toMatch(/mock service/);
+    expect(explainCaptureMode({ mode: 'proxy', forceClipUpload: true, webrtcAvailable: true }).reason).toMatch(/CLIP_UPLOAD=1/);
+    expect(explainCaptureMode({ mode: 'proxy', forceClipUpload: false, webrtcAvailable: false }).reason).toMatch(/WebRTC is not available/);
+  });
   it('uses realtime by default for the proxy and the dev direct key', () => {
     expect(chooseCaptureMode({ mode: 'proxy', ...on })).toBe('realtime');
     expect(chooseCaptureMode({ mode: 'direct', ...on })).toBe('realtime');

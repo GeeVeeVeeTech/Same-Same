@@ -57,6 +57,7 @@ Notes for testing ASL input:
 | `SIGN_SPEAK_APP_TOKEN` | Server only | The app token the proxy requires. |
 | `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Model for clip upload only. Default `iris.5.glance`. |
 | `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` | App | Optional. Set to `1` to use clip upload instead of realtime sessions (the fallback). |
+| `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -93,7 +94,11 @@ The rate limit is held in memory, so each server instance counts separately. It 
 
 **The app token is not real security.** The app sends `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN`, which is bundled into the app like every `EXPO_PUBLIC_` value, so anyone who takes the app apart can read it. It stops drive-by use of the proxy URL and nothing more. The proper fix is per-user sign-in, or device attestation (App Attest on iOS, Play Integrity on Android).
 
-`web.output` is set to `"server"` in `app.json`, which API routes require.
+- **Other web origins (CORS):** a browser page on a different origin from the proxy (the web app on `localhost` calling a deployed proxy, or a web app hosted elsewhere) needs the proxy's permission. `localhost` on any port is always allowed; add others with `SIGN_SPEAK_ALLOWED_ORIGINS`. The same origin and the native apps do not need this. It is not access control: the app token is.
+
+`web.output` is set to `"server"` in `app.json`, which API routes require. Pages are rendered on the server first, where the device's colour scheme is unknown, so `useTheme` renders the light theme until the page has hydrated in the browser and then switches. A device in dark mode shows light for one frame on a full page load.
+
+**Each variable once in `.env`.** If a variable appears twice, the last line wins, even when it is empty. An empty `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL=` further down the file silently switches a development build to the mock service. In a development build the console says which path signing uses and why, on a line starting `[sign-speak] capture path:`.
 
 #### Realtime client secrets
 

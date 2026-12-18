@@ -181,3 +181,52 @@ export function createSignSpeakProxy(options: ProxyOptions): (request: Request) 
     }
   };
 }
+
+/** Browser dev servers (`npx expo start --web`), on any port. */
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+/** Reads SIGN_SPEAK_ALLOWED_ORIGINS: a comma-separated list of origins, e.g. "https://same-same.example". */
+export function parseAllowedOrigins(value: string | undefined): string[] {
+  return (value ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
+}
+
+/**
+ * Lets a web page on another origin call a route (CORS).
+ *
+ * A browser only needs this when the page and the proxy are on different
+ * origins: the web app on localhost calling a deployed proxy, or a web app
+ * hosted somewhere other than the proxy. The same origin and the native apps
+ * never need it. Allowed: localhost on any port, plus `allowedOrigins`.
+ *
+ * This is not access control. The app token is; anything that is not a browser
+ * ignores CORS. A preflight (OPTIONS) is answered here and never reaches `handle`.
+ */
+export function withCors(
+  handle: (request: Request) => Promise<Response>,
+  allowedOrigins: readonly string[] = [],
+): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const origin = request.headers.get('origin') ?? '';
+    const allowed = origin !== '' && (LOCAL_ORIGIN.test(origin) || allowedOrigins.includes(origin));
+    if (request.method === 'OPTIONS') {
+      if (!allowed) return json(403, 'origin_not_allowed', 'This origin may not call the proxy.');
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': origin,
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': `Content-Type, ${APP_TOKEN_HEADER}`,
+          'Access-Control-Max-Age': '600',
+          Vary: 'Origin',
+        },
+      });
+    }
+    const response = await handle(request);
+    if (!allowed) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Expose-Headers', 'Retry-After, request-id');
+    headers.set('Vary', 'Origin');
+    return new Response(response.body, { status: response.status, headers });
+  };
+}
