@@ -50,6 +50,13 @@ describe('Sign-Speak client', () => {
     expect(calls[1].init.method).toBe('GET');
   });
 
+  it('reports status as the request moves along', async () => {
+    const { fetchImpl } = scriptedFetch([job('queued'), job('in_progress'), job('completed', { text: 'Bear' })]);
+    const seen: string[] = [];
+    await createSignSpeakClient({ ...base, apiKey: 'k', fetchImpl }).recognize({ uri: 'a.mp4' }, { onStatus: (s) => seen.push(s) });
+    expect(seen).toEqual(['preparing', 'sending', 'queued', 'recognizing', 'received']);
+  });
+
   it('leaves confidence undefined when the API returns null', async () => {
     const { fetchImpl } = scriptedFetch([job('completed', { text: 'Bear', confidence: null })]);
     const result = await createSignSpeakClient({ ...base, apiKey: 'k', fetchImpl }).recognize({ uri: 'a.mp4' });

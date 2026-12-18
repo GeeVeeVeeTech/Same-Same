@@ -42,7 +42,19 @@ export interface RecognizeOptions {
   hint?: string;
   /** Aborts the request (user cancelled, screen closed, round ended). */
   signal?: AbortSignal;
+  /** Progress updates while the request runs, for showing a status to the player. */
+  onStatus?: (status: RecognitionStatus) => void;
 }
+
+/**
+ * Where a recognition request is:
+ *   preparing   reading the recorded clip
+ *   sending     uploading it
+ *   queued      accepted by Sign-Speak, waiting to start
+ *   recognizing Sign-Speak is working on it
+ *   received    a result came back
+ */
+export type RecognitionStatus = 'preparing' | 'sending' | 'queued' | 'recognizing' | 'received';
 
 export interface SignSpeakService {
   readonly kind: 'live' | 'proxy' | 'mock';
@@ -198,6 +210,7 @@ export interface RunJobParams {
   /** Builds the JSON body. Async so the caller can read a file first, inside the timeout. */
   body: () => Promise<Record<string, unknown>> | Record<string, unknown>;
   signal?: AbortSignal;
+  onStatus?: (status: RecognitionStatus) => void;
 }
 
 /**
@@ -206,7 +219,7 @@ export interface RunJobParams {
  */
 export async function runSignSpeakJob<T extends SignSpeakJob>(
   config: SignSpeakClientConfig,
-  { path, body, signal }: RunJobParams,
+  { path, body, signal, onStatus }: RunJobParams,
 ): Promise<T> {
   const {
     apiKey,
@@ -264,11 +277,17 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 
   let jobId: string | undefined;
   try {
+    const report = (status: SignSpeakJob['status']) =>
+      onStatus?.(status === 'queued' ? 'queued' : status === 'in_progress' ? 'recognizing' : 'received');
+
+    onStatus?.('preparing');
     const payload = await body();
     if (controller.signal.aborted) throw abortError();
 
+    onStatus?.('sending');
     let job = await call(`${base}${path}`, { method: 'POST', body: JSON.stringify(payload) });
     jobId = job.id;
+    report(job.status);
 
     let transientFailures = 0;
     while (!TERMINAL.has(job.status)) {
@@ -277,6 +296,7 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
       try {
         job = await call(`${base}${path}/${encodeURIComponent(job.id)}`, { method: 'GET' });
         transientFailures = 0;
+        report(job.status);
       } catch (error) {
         // Docs: retry 429 rate_limited, 500 and 503 with backoff. Also ride out a dropped poll.
         const retryable =
@@ -322,6 +342,7 @@ export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignS
       const job = await runSignSpeakJob<TranslationJob>(config, {
         path: '/sign/translations',
         signal: options.signal,
+        onStatus: options.onStatus,
         body: async () => {
           let data: string;
           try {

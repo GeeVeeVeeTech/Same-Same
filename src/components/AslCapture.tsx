@@ -3,11 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { cleanSignedAnswer, recognitionHint } from '@/game';
 import { haptic } from '@/haptics';
 import {
   SignSpeakError,
   describeSignSpeakError,
   isLowConfidence,
+  type RecognitionStatus,
   type SignSpeakService,
 } from '@/services';
 import { RADIUS, SPACE, useTheme } from '@/theme';
@@ -40,6 +42,22 @@ type Phase =
   | { name: 'recognizing' }
   | { name: 'error'; message: string };
 
+const STATUS_STEPS: readonly RecognitionStatus[] = ['preparing', 'sending', 'queued', 'recognizing', 'received'];
+const STEP_NAME: Record<RecognitionStatus, string> = {
+  preparing: 'Clip ready',
+  sending: 'Sent',
+  queued: 'Waiting in line',
+  recognizing: 'Recognizing',
+  received: 'Answer received',
+};
+const STATUS_TEXT: Record<RecognitionStatus, string> = {
+  preparing: 'Getting your clip ready…',
+  sending: 'Sending your clip…',
+  queued: 'Sent. Waiting in line…',
+  recognizing: 'Recognizing your signing…',
+  received: 'Answer received. Submitting…',
+};
+
 /** Longest clip sent for recognition. One word or a short fingerspelling fits easily. */
 const MAX_CLIP_SECONDS = 8;
 const CAN_RECORD = Platform.OS !== 'web'; // expo-camera cannot record video on web
@@ -69,6 +87,8 @@ function AslCaptureBody({
   const closed = useRef(true);
   const [cameraReady, setCameraReady] = useState(false);
   const [phase, setPhase] = useState<Phase>({ name: 'ready' });
+  const [status, setStatus] = useState<RecognitionStatus>('preparing');
+  const [elapsed, setElapsed] = useState(0);
 
   const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept });
   useEffect(() => {
@@ -93,21 +113,45 @@ function AslCaptureBody({
     };
   }, []);
 
+  // Seconds spent waiting, shown in the status box so a long wait is visibly still alive.
+  const waiting = phase.name === 'recognizing';
+  useEffect(() => {
+    if (!waiting) return;
+    const started = Date.now();
+    const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => {
+      clearInterval(tick);
+      setElapsed(0);
+    };
+  }, [waiting]);
+
   const recognize = useCallback(
     async (uri: string) => {
       const controller = new AbortController();
       abort.current = controller;
+      setStatus('preparing');
       setPhase({ name: 'recognizing' });
       notify.current.onRecognizingChange?.(true);
       try {
         const result = await service.recognize(
           { uri },
-          { signal: controller.signal, hint: `One word or short phrase starting with ${letter}. Category: ${categoryText}.` },
+          {
+            signal: controller.signal,
+            hint: recognitionHint(letter, categoryText),
+            onStatus: (next) => !controller.signal.aborted && setStatus(next),
+          },
         );
         if (controller.signal.aborted) return;
         notify.current.onRecognizingChange?.(false);
-        // No review step: the recognized word is the answer. The caller closes the sheet.
-        notify.current.onAccept(result.text, isLowConfidence(result));
+        // The API often returns a phrase or spelled-out letters; pick the answer out of it.
+        const answer = cleanSignedAnswer(result.text, letter);
+        if (!answer) {
+          setPhase({ name: 'error', message: 'I could not pick out a one or two word answer. Please sign it again.' });
+          notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
+          return;
+        }
+        // No review step: the answer is submitted. The caller closes the sheet.
+        notify.current.onAccept(answer, isLowConfidence(result));
       } catch (error) {
         notify.current.onRecognizingChange?.(false);
         if (controller.signal.aborted || (error instanceof SignSpeakError && error.code === 'aborted')) return;
@@ -166,7 +210,7 @@ function AslCaptureBody({
             {phase.name === 'recording'
               ? 'Recording. Sign your answer, then stop.'
               : phase.name === 'recognizing'
-                ? 'Recognizing your signing. Your answer is entered as soon as it comes back.'
+                ? 'Your answer is entered as soon as it comes back.'
                 : phase.name === 'ready'
                   ? `The timer is paused. Sign something that starts with ${letter}.`
                   : ''}
@@ -248,6 +292,28 @@ function AslCaptureBody({
           ) : null}
 
           {phase.name === 'recognizing' ? (
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={`Submission status: ${STATUS_TEXT[status]}`}
+              style={[styles.statusBox, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
+              <Text style={[styles.statusLabel, { color: colors.textMuted }]}>Submission status</Text>
+              <Text style={[styles.statusText, { color: colors.text }]}>{STATUS_TEXT[status]}</Text>
+              {STATUS_STEPS.map((step, i) => {
+                const at = STATUS_STEPS.indexOf(status);
+                const mark = i < at ? '✓' : i === at ? '●' : '○';
+                return (
+                  <Text key={step} style={[styles.statusStep, { color: i <= at ? colors.text : colors.textMuted }]}>
+                    {mark} {STEP_NAME[step]}
+                  </Text>
+                );
+              })}
+              <Text style={[styles.sub, { color: colors.textMuted }]}>{elapsed} s</Text>
+            </View>
+          ) : null}
+
+          {phase.name === 'recognizing' ? (
             <Button
               label="Cancel"
               variant="secondary"
@@ -291,6 +357,10 @@ const styles = StyleSheet.create({
   sub: { fontSize: 16 },
   body: { fontSize: 18, lineHeight: 26 },
   block: { gap: SPACE.md },
+  statusBox: { borderRadius: RADIUS, padding: SPACE.md, gap: SPACE.xs },
+  statusLabel: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  statusText: { fontSize: 22, fontWeight: '800', marginBottom: SPACE.xs },
+  statusStep: { fontSize: 17, fontWeight: '600' },
   cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: 380, alignSelf: 'center' },
   camera: { flex: 1 },
   recBadge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },

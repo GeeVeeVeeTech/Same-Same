@@ -182,13 +182,15 @@ Things Sign-Speak's docs do not specify, where the app makes its own choice. Eac
 - **Polling interval and timeout.** The app polls every second and gives up after 45 seconds. On timeout it asks Sign-Speak to cancel the job.
 - **Low confidence.** Sign-Speak returns a 0 to 1 score that it describes as "not a calibrated probability". The app treats anything under 0.6 as low (`LOW_CONFIDENCE_THRESHOLD`). This number needs tuning on real clips.
 - **Video format.** iOS records `.mov` and Android records `.mp4`. The docs only show MP4. If Sign-Speak cannot read a clip, the app reports it and offers typing.
-- **Fingerspelling.** The docs do not mention it, so recognition quality for single fingerspelled words is unknown. The app sends the category and round letter as the API's `hint`.
+- **Single words and fingerspelling.** The API has no single-word or fingerspelling output mode, and the docs do not mention fingerspelling. It often wraps the answer in a phrase ("The car." for "car") or returns spelled letters ("C-A-R"). The app handles this in two parts, both in `src/game/signedAnswer.ts`:
+  - A `hint` on the request says the signer is giving a one or two word answer starting with the round letter, possibly fingerspelled, and asks for only those words.
+  - The returned text is cleaned before it is used: punctuation is removed, fingerspelled letters are joined, and leading articles are dropped. One or two words are accepted as the answer. From a longer phrase, the answer is the single word that starts with the round letter. If there is no such word, or more than one, it is a failed read and the player is asked to sign again.
 
 The real client has been tested against scripted responses that follow the documented shapes. It had **not** been run against the live API when this was written.
 
 ### ASL input (`AslCapture`)
 
-Record a clip (up to 8 seconds, no audio) → recognize → submitted. As soon as Sign-Speak returns a word it is entered as the answer and the player is back on the category list. There is no review step. To change a signed answer, sign again or switch that row to typing.
+Record a clip (up to 8 seconds, no audio) → recognize → submitted. As soon as Sign-Speak returns an answer of one or two words (after the cleanup described above) it is entered and the player is back on the category list. While the clip is being recognized, a **Submission status** box shows where it is (clip ready, sent, waiting in line, recognizing, answer received) with a running seconds count. There is no review step. To change a signed answer, sign again or switch that row to typing.
 
 **The round timer is paused while the signing screen is open** and resumes when it closes, so camera and recognition time does not count against the player. The timer shows "Paused" meanwhile.
 

@@ -23,19 +23,23 @@ export function createMockSignSpeak(options: MockSignSpeakOptions = {}): SignSpe
 
   return {
     kind: 'mock',
-    recognize(_video, { signal } = {}) {
+    recognize(_video, { signal, onStatus } = {}) {
       calls += 1;
+      onStatus?.('sending');
+      const midway = setTimeout(() => onStatus?.('recognizing'), delayMs / 3);
       const callNumber = calls;
       return new Promise<RecognitionResult>((resolve, reject) => {
         const aborted = () => reject(new SignSpeakError('aborted', 'Recognition was cancelled.'));
         if (signal?.aborted) return aborted();
         const timer = setTimeout(() => {
           signal?.removeEventListener('abort', onAbort);
+          onStatus?.('received');
           if (failWith) return reject(new SignSpeakError(failWith, `Mock failure: ${failWith}`));
           resolve({ text: nextText(), confidence: nextConfidence(callNumber) });
         }, delayMs);
         const onAbort = () => {
           clearTimeout(timer);
+          clearTimeout(midway);
           aborted();
         };
         signal?.addEventListener('abort', onAbort);
