@@ -14,8 +14,8 @@
  *      DELETE the call URL (same bearer) to hang up.
  *   3. JSON events on the data channel.
  *        server: session.waiting { queue_position }, session.admitted,
- *                slr.transcript.delta { text }  (the full text so far),
- *                slr.transcript.done { text, confidence },
+ *                slr.transcript.delta { item_id, text, segments? }  (text is the full text so far),
+ *                slr.transcript.done { item_id, text, segments?, confidence },
  *                error (a fatal one ends the session), session.ended { reason }
  *        client: { type: "slr.start" } and { type: "slr.stop" }, each with a
  *                session-unique event_id. slr.stop ends the utterance and
@@ -24,13 +24,18 @@
  * Only the client secret goes to Sign-Speak from the app. The secret key stays
  * on the server and the app token goes to our server only.
  *
+ * One session covers one answer. Within it there can be several attempts (the
+ * player presses Redo): each is one slr.start ... slr.stop utterance, and its
+ * transcript is built by ./realtimeTranscript.ts from every event of the attempt.
+ *
  * Billing: recognition is billed in seconds of video per recognized utterance.
- * The docs do not say what an open, idle session costs, so one session covers
- * one answer and is closed as soon as it is no longer needed (see close() and
- * the idle timeout).
+ * The docs do not say what an open, idle session costs, so the session is closed
+ * as soon as it is no longer needed (see close() and the idle timeout).
  *
  * Not documented, so chosen here:
- *   - the layout of `error` events (read defensively below),
+ *   - the exact envelope of `error` events (read defensively below),
+ *   - whether an utterance can be discarded without a result. There is no cancel
+ *     event, so Redo sends slr.stop and ignores that utterance's events,
  *   - whether the Location header is readable from a browser. If it is not, the
  *     call is ended by closing the peer connection alone, which the docs allow.
  *
@@ -39,6 +44,7 @@
  */
 import { SignSpeakError, errorFromResponse, type RecognitionResult } from './signSpeak';
 import { realtimeClientSecretRequest, type RealtimeModels } from './realtimeSessionConfig';
+import { EMPTY_TRANSCRIPT, RealtimeTranscript, type TranscriptEvent, type TranscriptView } from './realtimeTranscript';
 
 export const SIGN_SPEAK_REALTIME_CALLS_URL = 'https://api.sign-speak.com/v1/realtime/calls';
 export const SIGN_SPEAK_EVENTS_CHANNEL = 'sign-speak-events';
@@ -149,9 +155,9 @@ export interface RealtimeDeps {
 /**
  *   connecting  minting the secret and setting up the call
  *   waiting     in Sign-Speak's waiting room (all session slots are in use)
- *   ready       admitted; nothing is being recognized yet
+ *   ready       admitted; nothing is being recognized
  *   signing     recognizing; interim text arrives
- *   finishing   the player is done; waiting for the final text
+ *   finishing   slr.stop sent; waiting for the final text
  */
 export type RealtimeState = 'connecting' | 'waiting' | 'ready' | 'signing' | 'finishing';
 
@@ -160,11 +166,13 @@ export interface RealtimeTimeouts {
   connectMs: number;
   /** Longest wait for ICE candidates before the offer is sent. */
   iceGatherMs: number;
-  /** Admitted but begin() not called: close, so an idle session does not stay open. */
+  /** Admitted with nothing being recognized: close, so an idle session does not stay open. */
   idleMs: number;
-  /** Longest single answer. finish() is called automatically after this. */
+  /** Longest single attempt. It is finished automatically after this. */
   maxSigningMs: number;
-  /** From finish() until the final text. */
+  /** The transcript has text and has not changed for this long: finish the attempt. */
+  quietMs: number;
+  /** From slr.stop until the final text. After this the attempt ends with the text received so far. */
   finishMs: number;
 }
 
@@ -173,6 +181,7 @@ export const DEFAULT_REALTIME_TIMEOUTS: RealtimeTimeouts = {
   iceGatherMs: 3_000,
   idleMs: 20_000,
   maxSigningMs: 10_000,
+  quietMs: 1_500,
   finishMs: 15_000,
 };
 
@@ -181,40 +190,65 @@ export interface RealtimeOptions {
   /** Camera stream. This module never stops it; the caller owns the camera. */
   stream: StreamLike;
   rtc: RealtimeDeps;
-  /** Start recognizing as soon as the session is admitted, without waiting for begin(). */
+  /** Start the first attempt as soon as the session is admitted, without waiting for begin(). */
   autoBegin?: boolean;
   onState?: (state: RealtimeState, detail?: { queuePosition?: number | null }) => void;
-  /** The full interim text so far, replaced on every update. */
-  onInterim?: (text: string) => void;
+  /** The transcript of the current attempt, after every event that changes it. */
+  onTranscript?: (view: TranscriptView) => void;
+  /** An attempt ended. `text` is everything recognized in it and may be empty. The session stays open. */
+  onAttemptDone?: (result: RecognitionResult) => void;
+  /**
+   * The session ended by itself (not through close()): 'idle' when nothing was
+   * being recognized, otherwise what went wrong. It is closed by then.
+   */
+  onEnd?: (error: SignSpeakError) => void;
+  /** Every event exactly as received ('in') or sent ('out'). For diagnosis. */
+  onRawEvent?: (direction: 'in' | 'out', event: unknown) => void;
   timeouts?: Partial<RealtimeTimeouts>;
   fetchImpl?: typeof fetch;
 }
 
 export interface RealtimeSession {
   /**
-   * Resolves with the final text. Rejects with SignSpeakError: 'aborted' after
-   * close(), 'idle' when begin() was never called, otherwise what went wrong.
-   * Either way the session is closed by then.
+   * Start a fresh attempt. If one is running it is discarded: its transcript is
+   * dropped and its events are ignored. Before admission, it starts on admission.
    */
-  result: Promise<RecognitionResult>;
-  /** Start recognizing (the player starts signing). Before admission, it starts on admission. */
   begin(): void;
-  /** The player is done signing. The final text follows. */
+  /** End the current attempt now. onAttemptDone follows with the final text. */
   finish(): void;
-  /** Hang up now. Safe to call more than once. */
+  /** Hang up now. Safe to call more than once. No callback fires afterwards. */
   close(): void;
 }
 
-interface ServerEvent {
+/**
+ * A logger for onRawEvent: one line per event with the time since the session
+ * started, the wall-clock time, the direction and the untouched payload.
+ */
+export function createRealtimeEventLogger(print: (line: string) => void = console.log) {
+  const started = Date.now();
+  return (direction: 'in' | 'out', event: unknown) => {
+    const now = Date.now();
+    print(`[sign-speak rt] +${String(now - started).padStart(5, ' ')}ms ${new Date(now).toISOString()} ${direction === 'in' ? '<-' : '->'} ${JSON.stringify(event)}`);
+  };
+}
+
+interface ServerEvent extends TranscriptEvent {
   type?: string;
   client_event_id?: string | null;
-  text?: string;
-  confidence?: number | null;
   reason?: string;
   queue_position?: number | null;
   fatal?: boolean;
   code?: string;
   error?: { code?: string; fatal?: boolean };
+}
+
+/** One slr.start ... slr.stop utterance and what was recognized in it. */
+interface Attempt {
+  transcript: RealtimeTranscript;
+  /** item_ids seen for this attempt. */
+  itemIds: Set<string>;
+  /** The transcript text when the quiet timer was last started. */
+  lastText: string;
 }
 
 function endedError(reason: string | undefined): SignSpeakError {
@@ -230,24 +264,22 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
 
   let state: RealtimeState = 'connecting';
   let closed = false;
-  let settled = false;
   let wantBegin = options.autoBegin === true;
   let secret: ClientSecret | undefined;
   let callUrl: string | undefined;
   let pc: PeerLike | undefined;
   let channel: ChannelLike | undefined;
+  /** One per state: connect, idle, the attempt cap, or the wait for the final text. */
   let phaseTimer: ReturnType<typeof setTimeout> | undefined;
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
   let eventCount = 0;
   const sentIds = new Set<string>();
 
-  let resolve!: (result: RecognitionResult) => void;
-  let reject!: (error: SignSpeakError) => void;
-  const result = new Promise<RecognitionResult>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  // The caller always attaches handlers; this stops a warning if it closes first.
-  result.catch(() => {});
+  let attempt: Attempt | null = null;
+  /** Items of discarded attempts. Their events are ignored. */
+  const staleItems = new Set<string>();
+  /** Discarded attempts that had shown no item yet: each may still send one done event. */
+  let staleDonesExpected = 0;
 
   const setState = (next: RealtimeState, detail?: { queuePosition?: number | null }) => {
     state = next;
@@ -256,6 +288,10 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
   const arm = (ms: number, onTimeout: () => void) => {
     if (phaseTimer) clearTimeout(phaseTimer);
     phaseTimer = setTimeout(onTimeout, ms);
+  };
+  const stopQuiet = () => {
+    if (quietTimer) clearTimeout(quietTimer);
+    quietTimer = undefined;
   };
 
   const hangUp = () => {
@@ -270,6 +306,8 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
     if (closed) return;
     closed = true;
     if (phaseTimer) clearTimeout(phaseTimer);
+    stopQuiet();
+    attempt = null;
     try {
       channel?.close();
     } catch {
@@ -281,61 +319,89 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
       // Already closed.
     }
     hangUp();
-    if (!settled) {
-      settled = true;
-      reject(new SignSpeakError('aborted', 'The session was closed.'));
-    }
   };
   const fail = (error: unknown) => {
-    if (settled) return;
-    settled = true;
-    reject(error instanceof SignSpeakError ? error : new SignSpeakError('failed', `Realtime session failed: ${String((error as Error)?.message ?? error)}`));
+    if (closed) return;
     close();
-  };
-  const succeed = (value: RecognitionResult) => {
-    if (settled) return;
-    settled = true;
-    resolve(value);
-    close();
+    options.onEnd?.(
+      error instanceof SignSpeakError ? error : new SignSpeakError('failed', `Realtime session failed: ${String((error as Error)?.message ?? error)}`),
+    );
   };
 
-  const send = (type: 'slr.start' | 'slr.stop') => {
+  /** Returns false (after failing the session) if the event could not be sent. */
+  const send = (type: 'slr.start' | 'slr.stop'): boolean => {
     // Unique within the session, which is all the docs require. (crypto.randomUUID is not on every device.)
-    const event_id = `evt_${Date.now().toString(36)}_${++eventCount}`;
-    sentIds.add(event_id);
-    channel?.send(JSON.stringify({ event_id, type }));
+    const event = { event_id: `evt_${Date.now().toString(36)}_${++eventCount}`, type };
+    sentIds.add(event.event_id);
+    try {
+      channel?.send(JSON.stringify(event));
+    } catch (error) {
+      fail(error);
+      return false;
+    }
+    options.onRawEvent?.('out', event);
+    return true;
+  };
+
+  /** The attempt is over: hand its text to the caller and wait, connected, for what comes next. */
+  const completeAttempt = () => {
+    if (!attempt) return;
+    const { transcript } = attempt;
+    attempt = null;
+    stopQuiet();
+    setState('ready');
+    arm(timeouts.idleMs, () => fail(new SignSpeakError('idle', 'Nothing was being signed, so the session was closed.')));
+    options.onAttemptDone?.({ text: transcript.view().text, confidence: transcript.confidence });
   };
 
   const finish = () => {
-    if (closed) return;
-    if (state !== 'signing') {
-      // Nothing was being recognized, so there is no final text to wait for.
-      if (state !== 'finishing') close();
-      return;
-    }
-    try {
-      send('slr.stop');
-    } catch (error) {
-      return fail(error);
-    }
+    if (closed || state !== 'signing' || !attempt) return;
+    stopQuiet();
+    if (!send('slr.stop')) return;
     setState('finishing');
-    arm(timeouts.finishMs, () => fail(new SignSpeakError('timeout', 'No final text in time.')));
+    // No final text in time: use what the deltas gave rather than lose the attempt.
+    arm(timeouts.finishMs, completeAttempt);
+  };
+
+  /** There is no cancel event: end the utterance and ignore whatever it still sends. */
+  const discardAttempt = () => {
+    if (!attempt) return;
+    if (state === 'signing') send('slr.stop');
+    if (attempt.itemIds.size > 0) attempt.itemIds.forEach((id) => staleItems.add(id));
+    else staleDonesExpected += 1;
+    attempt = null;
+    stopQuiet();
   };
 
   const beginNow = () => {
-    try {
-      send('slr.start');
-    } catch (error) {
-      return fail(error);
-    }
+    discardAttempt();
+    if (closed) return;
+    attempt = { transcript: new RealtimeTranscript(), itemIds: new Set(), lastText: '' };
+    if (!send('slr.start')) return;
     setState('signing');
+    options.onTranscript?.(EMPTY_TRANSCRIPT);
     arm(timeouts.maxSigningMs, finish);
   };
 
   const begin = () => {
     if (closed) return;
-    if (state === 'ready') beginNow();
-    else if (state === 'connecting' || state === 'waiting') wantBegin = true;
+    if (state === 'connecting' || state === 'waiting') wantBegin = true;
+    else beginNow();
+  };
+
+  /** Whether a transcript event belongs to the current attempt. */
+  const accept = (event: ServerEvent, isDone: boolean): boolean => {
+    if (!attempt) return false;
+    const id = typeof event.item_id === 'string' ? event.item_id : undefined;
+    if (id && staleItems.has(id)) return false;
+    if (isDone && staleDonesExpected > 0 && !(id && attempt.itemIds.has(id))) {
+      // The done event of a discarded attempt that never showed an item.
+      staleDonesExpected -= 1;
+      if (id) staleItems.add(id);
+      return false;
+    }
+    if (id) attempt.itemIds.add(id);
+    return true;
   };
 
   const onEvent = (event: ServerEvent) => {
@@ -354,12 +420,21 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
         }
         break;
       case 'slr.transcript.delta':
-        if (state === 'signing' || state === 'finishing') options.onInterim?.(typeof event.text === 'string' ? event.text : '');
-        break;
       case 'slr.transcript.done': {
-        const text = (event.text ?? '').trim();
-        if (!text) fail(new SignSpeakError('no-text', 'The utterance finished with no text.'));
-        else succeed({ text, confidence: typeof event.confidence === 'number' ? event.confidence : undefined });
+        const isDone = event.type === 'slr.transcript.done';
+        if (!accept(event, isDone) || !attempt) break;
+        if (isDone) attempt.transcript.done(event);
+        else attempt.transcript.delta(event);
+        const view = attempt.transcript.view();
+        options.onTranscript?.(view);
+        if (state === 'finishing') {
+          if (isDone) completeAttempt();
+        } else if (view.text && view.text !== attempt.lastText) {
+          // New text. When it then stays the same for quietMs, the player has stopped signing.
+          attempt.lastText = view.text;
+          stopQuiet();
+          quietTimer = setTimeout(finish, timeouts.quietMs);
+        }
         break;
       }
       case 'error': {
@@ -398,8 +473,10 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
       try {
         event = JSON.parse(String(message.data)) as ServerEvent;
       } catch {
+        if (!closed) options.onRawEvent?.('in', message.data);
         return;
       }
+      if (!closed) options.onRawEvent?.('in', event);
       onEvent(event);
     });
     peer.addEventListener('connectionstatechange', () => {
@@ -455,5 +532,5 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
   arm(timeouts.connectMs, () => fail(new SignSpeakError('timeout', 'Could not connect to Sign-Speak in time.')));
   connect().catch(fail);
 
-  return { result, begin, finish, close };
+  return { begin, finish, close };
 }

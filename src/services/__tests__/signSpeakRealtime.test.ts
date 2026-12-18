@@ -1,6 +1,7 @@
-import { SignSpeakError } from '../signSpeak';
+import type { RecognitionResult, SignSpeakError } from '../signSpeak';
 import {
   createProxyMinter,
+  createRealtimeEventLogger,
   startRealtimeSession,
   type ClientSecret,
   type PeerLike,
@@ -57,7 +58,10 @@ function setup(options: Partial<RealtimeOptions> = {}) {
   }) as unknown as typeof fetch;
   const configs: unknown[] = [];
   const states: string[] = [];
-  const interim: string[] = [];
+  const texts: string[] = [];
+  const results: RecognitionResult[] = [];
+  const ends: SignSpeakError[] = [];
+  const raw: [string, unknown][] = [];
   const session = startRealtimeSession({
     mint: async () => SECRET,
     stream: { getTracks: () => [], getVideoTracks: () => [{}] },
@@ -68,11 +72,17 @@ function setup(options: Partial<RealtimeOptions> = {}) {
       },
     },
     fetchImpl,
+    autoBegin: true,
     onState: (state) => states.push(state),
-    onInterim: (text) => interim.push(text),
+    onTranscript: (view) => texts.push(view.text),
+    onAttemptDone: (result) => results.push(result),
+    onEnd: (error) => ends.push(error),
+    onRawEvent: (direction, event) => raw.push([direction, event]),
     ...options,
   });
-  return { ...fake, calls, configs, states, interim, session };
+  const types = () => fake.sent.map((e) => e.type);
+  const deletes = () => calls.filter((c) => c.init.method === 'DELETE');
+  return { ...fake, calls, configs, states, texts, results, ends, raw, session, types, deletes };
 }
 
 /** Lets the connect steps (all resolved promises) run. */
@@ -80,7 +90,13 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
+const delta = (item_id: string, text: string) => ({ type: 'slr.transcript.delta', item_id, text });
+const done = (item_id: string, text: string, confidence = 0.65) => ({ type: 'slr.transcript.done', item_id, text, confidence });
+
 describe('realtime session', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
   it('connects with the client secret, audio section before video', async () => {
     const t = setup();
     await settle();
@@ -93,50 +109,168 @@ describe('realtime session', () => {
     expect(t.calls[0].init.body).toBe('v=0 offer');
     expect(t.peer.setRemoteDescription).toHaveBeenCalledWith({ type: 'answer', sdp: 'v=0 answer' });
     t.session.close();
-    await expect(t.session.result).rejects.toMatchObject({ code: 'aborted' });
   });
 
-  it('shows interim text, returns the final text, then hangs up', async () => {
+  it('starts recognizing on admission, with no button press', async () => {
     const t = setup();
     await settle();
     t.emit({ type: 'session.created' });
     t.emit({ type: 'session.waiting', queue_position: 2 });
+    expect(t.types()).toEqual([]);
     t.emit({ type: 'session.admitted', session: { status: 'active' } });
-    expect(t.sent).toEqual([]); // nothing is recognized until the player starts
-
-    t.session.begin();
-    expect(t.sent.map((e) => e.type)).toEqual(['slr.start']);
-    t.emit({ type: 'slr.transcript.delta', text: 'B' });
-    t.emit({ type: 'slr.transcript.delta', text: 'Bear' });
-    t.session.finish();
-    expect(t.sent.map((e) => e.type)).toEqual(['slr.start', 'slr.stop']);
-    expect(new Set(t.sent.map((e) => e.event_id)).size).toBe(2);
-    t.emit({ type: 'slr.transcript.done', text: ' The bear. ', confidence: 0.65 });
-
-    await expect(t.session.result).resolves.toEqual({ text: 'The bear.', confidence: 0.65 });
-    expect(t.interim).toEqual(['B', 'Bear']);
-    expect(t.states).toEqual(['connecting', 'waiting', 'ready', 'signing', 'finishing']);
-    expect(t.peer.closed).toBe(true);
-    expect(t.calls[1]).toEqual({ url: CALL, init: { method: 'DELETE', headers: { Authorization: 'Bearer s8k_cs_abc' } } });
-  });
-
-  it('starts on admission when asked to', async () => {
-    const t = setup({ autoBegin: true });
-    await settle();
-    t.emit({ type: 'session.admitted' });
-    expect(t.sent.map((e) => e.type)).toEqual(['slr.start']);
+    expect(t.types()).toEqual(['slr.start']);
+    expect(t.states).toEqual(['connecting', 'waiting', 'signing']);
     t.session.close();
   });
 
-  it('close() hangs up and rejects as aborted', async () => {
+  it('finishes by itself once the transcript stops changing, and keeps the session open', async () => {
     const t = setup();
     await settle();
     t.emit({ type: 'session.admitted' });
+    t.emit(delta('item_1', 'Polar'));
+    jest.advanceTimersByTime(1000);
+    t.emit(delta('item_1', 'Polar bear')); // new text: the quiet period starts again
+    jest.advanceTimersByTime(1000);
+    t.emit(delta('item_1', 'Polar bear')); // the same text again does not
+    expect(t.types()).toEqual(['slr.start']);
+    jest.advanceTimersByTime(500);
+    expect(t.types()).toEqual(['slr.start', 'slr.stop']);
+    expect(new Set(t.sent.map((e) => e.event_id)).size).toBe(2);
+
+    t.emit(done('item_1', 'Polar bear.'));
+    expect(t.results).toEqual([{ text: 'Polar bear.', confidence: 0.65 }]);
+    expect(t.texts).toEqual(['', 'Polar', 'Polar bear', 'Polar bear', 'Polar bear.']);
+    expect(t.states).toEqual(['connecting', 'signing', 'finishing', 'ready']);
+    expect(t.peer.closed).toBe(false);
+    expect(t.ends).toEqual([]);
+
     t.session.close();
-    t.session.close();
-    await expect(t.session.result).rejects.toMatchObject({ code: 'aborted' });
     expect(t.peer.closed).toBe(true);
-    expect(t.calls.filter((c) => c.init.method === 'DELETE')).toHaveLength(1);
+    expect(t.deletes()).toEqual([{ url: CALL, init: { method: 'DELETE', headers: { Authorization: 'Bearer s8k_cs_abc' } } }]);
+  });
+
+  it('does not finish while nothing has been recognized, until the cap', async () => {
+    const t = setup();
+    await settle();
+    t.emit({ type: 'session.admitted' });
+    jest.advanceTimersByTime(9_999);
+    expect(t.types()).toEqual(['slr.start']);
+    jest.advanceTimersByTime(1);
+    expect(t.types()).toEqual(['slr.start', 'slr.stop']);
+    t.emit(done('item_1', ''));
+    expect(t.results).toEqual([{ text: '', confidence: 0.65 }]);
+    t.session.close();
+  });
+
+  it('finish() submits now', async () => {
+    const t = setup();
+    await settle();
+    t.emit({ type: 'session.admitted' });
+    t.emit(delta('item_1', 'Bear'));
+    t.session.finish();
+    t.session.finish();
+    expect(t.types()).toEqual(['slr.start', 'slr.stop']);
+    t.emit(done('item_1', 'Bear'));
+    expect(t.results.map((r) => r.text)).toEqual(['Bear']);
+    t.session.close();
+  });
+
+  it('builds the answer from every utterance of the attempt, not only the last', async () => {
+    const t = setup();
+    await settle();
+    t.emit({ type: 'session.admitted' });
+    t.emit(delta('item_1', 'Polar'));
+    t.emit(done('item_1', 'Polar'));
+    t.emit(delta('item_2', 'bear'));
+    t.session.finish();
+    t.emit(done('item_2', 'bear'));
+    expect(t.results.map((r) => r.text)).toEqual(['Polar bear']);
+    t.session.close();
+  });
+
+  it('uses the text received so far when the final text never comes', async () => {
+    const t = setup({ timeouts: { finishMs: 2_000 } });
+    await settle();
+    t.emit({ type: 'session.admitted' });
+    t.emit(delta('item_1', 'Bear'));
+    t.session.finish();
+    jest.advanceTimersByTime(2_000);
+    expect(t.results).toEqual([{ text: 'Bear', confidence: undefined }]);
+    t.session.close();
+  });
+
+  describe('redo', () => {
+    it('starts a fresh attempt on the same session and ignores the old one', async () => {
+      const t = setup();
+      await settle();
+      t.emit({ type: 'session.admitted' });
+      t.emit(delta('item_1', 'Wrong'));
+
+      t.session.begin();
+      expect(t.types()).toEqual(['slr.start', 'slr.stop', 'slr.start']);
+      expect(t.texts.at(-1)).toBe('');
+      expect(t.peer.closed).toBe(false);
+      expect(t.calls).toHaveLength(1); // no new secret, no new call
+
+      t.emit(delta('item_2', 'Bear'));
+      t.emit(done('item_1', 'Wrong word')); // the discarded utterance finishing late
+      expect(t.results).toEqual([]);
+      expect(t.texts.at(-1)).toBe('Bear');
+
+      t.session.finish();
+      t.emit(done('item_2', 'Bear'));
+      expect(t.results.map((r) => r.text)).toEqual(['Bear']);
+      t.session.close();
+    });
+
+    it('ignores the old result when the old attempt had recognized nothing yet', async () => {
+      const t = setup();
+      await settle();
+      t.emit({ type: 'session.admitted' });
+      t.session.begin();
+      t.emit(done('item_1', '')); // belongs to the discarded attempt
+      expect(t.results).toEqual([]);
+      t.emit(delta('item_2', 'Bear'));
+      t.session.finish();
+      t.emit(done('item_2', 'Bear'));
+      expect(t.results.map((r) => r.text)).toEqual(['Bear']);
+      t.session.close();
+    });
+
+    it('works after an attempt has ended, and while waiting for a final text', async () => {
+      const t = setup();
+      await settle();
+      t.emit({ type: 'session.admitted' });
+      t.emit(delta('item_1', 'It is very big'));
+      t.session.finish();
+      t.emit(done('item_1', 'It is very big'));
+      t.session.begin(); // after the attempt ended: nothing to stop
+      expect(t.types()).toEqual(['slr.start', 'slr.stop', 'slr.start']);
+
+      t.emit(delta('item_2', 'Bea'));
+      t.session.finish();
+      t.session.begin(); // while finishing: slr.stop was already sent
+      expect(t.types()).toEqual(['slr.start', 'slr.stop', 'slr.start', 'slr.stop', 'slr.start']);
+      t.emit(done('item_2', 'Bea'));
+      expect(t.results.map((r) => r.text)).toEqual(['It is very big']);
+      t.session.close();
+    });
+  });
+
+  it('close() hangs up once and fires no callbacks', async () => {
+    const t = setup();
+    await settle();
+    t.emit({ type: 'session.admitted' });
+    t.emit(delta('item_1', 'Bear'));
+    t.session.close();
+    t.session.close();
+    t.emit(done('item_1', 'Bear'));
+    jest.advanceTimersByTime(60_000);
+    expect(t.peer.closed).toBe(true);
+    expect(t.deletes()).toHaveLength(1);
+    expect(t.results).toEqual([]);
+    expect(t.ends).toEqual([]);
+    expect(t.types()).toEqual(['slr.start']);
   });
 
   it('does not create a call when closed before the secret arrives', async () => {
@@ -147,66 +281,81 @@ describe('realtime session', () => {
     expect(t.configs).toHaveLength(0);
   });
 
-  describe('timers', () => {
-    beforeEach(() => jest.useFakeTimers());
-    afterEach(() => jest.useRealTimers());
+  it('closes a session left with nothing being signed', async () => {
+    const t = setup({ timeouts: { idleMs: 500 } });
+    await settle();
+    t.emit({ type: 'session.admitted' });
+    t.emit(delta('item_1', 'It is very big'));
+    t.session.finish();
+    t.emit(done('item_1', 'It is very big'));
+    jest.advanceTimersByTime(500);
+    expect(t.ends.map((e) => e.code)).toEqual(['idle']);
+    expect(t.peer.closed).toBe(true);
+    expect(t.deletes()).toHaveLength(1);
+  });
 
-    it('closes an admitted session that is never used', async () => {
-      const t = setup({ timeouts: { idleMs: 500 } });
-      await settle();
-      t.emit({ type: 'session.admitted' });
-      jest.advanceTimersByTime(500);
-      await expect(t.session.result).rejects.toMatchObject({ code: 'idle' });
-      expect(t.peer.closed).toBe(true);
-      expect(t.calls.some((c) => c.init.method === 'DELETE')).toBe(true);
-    });
-
-    it('stops a long answer by itself', async () => {
-      const t = setup({ autoBegin: true, timeouts: { maxSigningMs: 1000 } });
-      await settle();
-      t.emit({ type: 'session.admitted' });
-      jest.advanceTimersByTime(1000);
-      expect(t.sent.map((e) => e.type)).toEqual(['slr.start', 'slr.stop']);
-      t.session.close();
-    });
-
-    it('times out when the session is never admitted', async () => {
-      const t = setup({ timeouts: { connectMs: 800 } });
-      await settle();
-      jest.advanceTimersByTime(800);
-      await expect(t.session.result).rejects.toMatchObject({ code: 'timeout' });
-      expect(t.peer.closed).toBe(true);
-    });
+  it('times out when the session is never admitted', async () => {
+    const t = setup({ timeouts: { connectMs: 800 } });
+    await settle();
+    jest.advanceTimersByTime(800);
+    expect(t.ends.map((e) => e.code)).toEqual(['timeout']);
+    expect(t.peer.closed).toBe(true);
   });
 
   it.each([
     [{ type: 'session.ended', reason: 'quota_exceeded' }, 'quota'],
     [{ type: 'session.ended', reason: 'worker_error' }, 'failed'],
-    [{ type: 'error', fatal: true, error: { code: 'worker_error' } }, 'failed'],
-    [{ type: 'slr.transcript.done', text: '  ' }, 'no-text'],
-  ])('fails on %j', async (event, code) => {
-    const t = setup({ autoBegin: true });
+    [{ type: 'error', fatal: true, error: { code: 'internal_error' } }, 'failed'],
+    [{ type: 'error', fatal: true, error: { code: 'insufficient_credits' } }, 'quota'],
+  ])('ends on %j', async (event, code) => {
+    const t = setup();
     await settle();
     t.emit({ type: 'session.admitted' });
     t.emit(event);
-    await expect(t.session.result).rejects.toMatchObject({ code });
+    expect(t.ends.map((e) => e.code)).toEqual([code]);
     expect(t.peer.closed).toBe(true);
   });
 
-  it('fails when Sign-Speak rejects slr.start, and ignores unrelated non-fatal errors', async () => {
-    const t = setup({ autoBegin: true });
+  it('ends when Sign-Speak rejects slr.start, and ignores unrelated non-fatal errors', async () => {
+    const t = setup();
     await settle();
     t.emit({ type: 'session.admitted' });
-    t.emit({ type: 'error', client_event_id: null, error: { code: 'something_minor' } });
+    t.emit({ type: 'error', client_event_id: null, error: { code: 'invalid_event' } });
     expect(t.peer.closed).toBe(false);
-    t.emit({ type: 'error', client_event_id: t.sent[0].event_id, error: { code: 'not_admitted' } });
-    await expect(t.session.result).rejects.toBeInstanceOf(SignSpeakError);
+    t.emit({ type: 'error', client_event_id: t.sent[0].event_id, error: { code: 'session_waiting' } });
+    expect(t.ends.map((e) => e.code)).toEqual(['failed']);
   });
 
   it('reports a refused call', async () => {
-    const fetchImpl = (async () => Response.json({ error: { code: 'invalid_client_secret' } }, { status: 401 })) as unknown as typeof fetch;
+    const fetchImpl = (async () => Response.json({ error: { code: 'invalid_api_key' } }, { status: 401 })) as unknown as typeof fetch;
     const t = setup({ fetchImpl });
-    await expect(t.session.result).rejects.toMatchObject({ code: 'unauthorized' });
+    await settle();
+    expect(t.ends.map((e) => e.code)).toEqual(['unauthorized']);
+  });
+
+  it('hands every raw event to the logger, received and sent, untouched', async () => {
+    const t = setup();
+    await settle();
+    const admitted = { type: 'session.admitted', event_id: 'evt_1', session: { id: 'call_1' } };
+    t.emit(admitted);
+    t.emit({ type: 'usage.update', usage: { input_seconds: 3.333 } });
+    expect(t.raw).toEqual([
+      ['in', admitted],
+      ['out', t.sent[0]],
+      ['in', { type: 'usage.update', usage: { input_seconds: 3.333 } }],
+    ]);
+    t.session.close();
+  });
+});
+
+describe('realtime event logger', () => {
+  it('prints one line per event with both timestamps and the payload', () => {
+    const lines: string[] = [];
+    const log = createRealtimeEventLogger((line) => lines.push(line));
+    log('in', { type: 'slr.transcript.delta', item_id: 'item_1', text: 'Bear' });
+    log('out', { event_id: 'evt_1', type: 'slr.stop' });
+    expect(lines[0]).toMatch(/^\[sign-speak rt\] \+ +\d+ms \d{4}-\d\d-\d\dT[\d:.]+Z <- \{"type":"slr.transcript.delta","item_id":"item_1","text":"Bear"\}$/);
+    expect(lines[1]).toMatch(/-> \{"event_id":"evt_1","type":"slr.stop"\}$/);
   });
 });
 

@@ -6,13 +6,16 @@ import { cleanSignedAnswer } from '@/game';
 import { haptic } from '@/haptics';
 import {
   DEFAULT_REALTIME_TIMEOUTS,
+  EMPTY_TRANSCRIPT,
   SignSpeakError,
+  createRealtimeEventLogger,
   describeSignSpeakError,
   isLowConfidence,
   startRealtimeSession,
   type MintClientSecret,
   type RealtimeSession,
   type StreamLike,
+  type TranscriptView,
 } from '@/services';
 import { openCamera, rtc, stopCamera } from '@/services/webrtc';
 import { RADIUS, SPACE, useTheme } from '@/theme';
@@ -28,24 +31,30 @@ type Phase =
   | { name: 'starting' } // opening the camera
   | { name: 'connecting' }
   | { name: 'waiting'; position: number | null } // Sign-Speak's waiting room
-  | { name: 'ready' } // connected; the player has not started signing
-  | { name: 'signing' }
+  | { name: 'signing' } // recognizing; the transcript updates live
   | { name: 'finishing' } // waiting for the final text
-  | { name: 'idle'; note: string } // no session open; the player can start one
+  | { name: 'unclear'; message: string } // the attempt ended without a usable answer; still connected
+  | { name: 'idle'; note: string } // no session open
   | { name: 'camera-off' }
   | { name: 'error'; message: string };
 
 const MAX_SIGNING_SECONDS = DEFAULT_REALTIME_TIMEOUTS.maxSigningMs / 1000;
 
 /**
- * Signing with a live Sign-Speak session. The camera streams to Sign-Speak over
- * WebRTC, interim text shows while the player signs, and the final text is
- * cleaned (signedAnswer.ts) and submitted.
+ * Signing with a live Sign-Speak session. There are no record buttons: opening
+ * this view starts the camera and the session, and recognition starts as soon
+ * as the session is admitted.
  *
- * One session covers one answer. It is closed when the answer is final, when
- * this sheet closes (which includes the round ending), when the app goes to the
- * background, and when the player connects but does not start signing. Nothing
- * stays connected while idle.
+ *   - The live transcript shows under the video, with the cleaned answer
+ *     (signedAnswer.ts) that would be submitted under that.
+ *   - The answer is submitted when the transcript has stopped changing for about
+ *     1.5 seconds, when the player presses Submit, or after 10 seconds.
+ *   - Redo drops the transcript and starts a fresh attempt on the same session.
+ *   - Cancel closes the session and returns to the round.
+ *
+ * The session is also closed when the answer is submitted, when this view closes
+ * for any reason (which includes the round ending), when the app goes to the
+ * background, and when it is connected with nothing being signed.
  */
 export function AslRealtimeBody({
   mint, categoryText, letter, remainingSeconds, onAccept, onUseKeyboard, onClose,
@@ -54,12 +63,12 @@ export function AslRealtimeBody({
   const { colors, stroke } = useTheme();
   const [stream, setStream] = useState<StreamLike | null>(null);
   const [phase, setPhase] = useState<Phase>({ name: 'starting' });
-  const [interim, setInterim] = useState('');
+  const [transcript, setTranscript] = useState<TranscriptView>(EMPTY_TRANSCRIPT);
 
   const streamRef = useRef<StreamLike | null>(null);
   const session = useRef<RealtimeSession | null>(null);
   const alive = useRef(false);
-  /** Bumped whenever a start is superseded, so a late camera or session result is dropped. */
+  /** Bumped whenever a start is superseded, so a late camera result is dropped. */
   const run = useRef(0);
 
   const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept });
@@ -77,89 +86,90 @@ export function AslRealtimeBody({
   }, []);
 
   const connect = useCallback(
-    (camera: StreamLike, autoBegin: boolean) => {
+    (camera: StreamLike) => {
       session.current?.close();
-      setInterim('');
+      setTranscript(EMPTY_TRANSCRIPT);
       setPhase({ name: 'connecting' });
       const current = startRealtimeSession({
         mint,
         stream: camera,
         rtc,
-        autoBegin,
+        autoBegin: true,
+        // Development only: every raw event of the session, for diagnosing recognition.
+        onRawEvent: __DEV__ ? createRealtimeEventLogger() : undefined,
         onState: (state, detail) => {
           if (session.current !== current) return;
           notify.current.onRecognizingChange?.(state === 'finishing');
           if (state === 'waiting') setPhase({ name: 'waiting', position: detail?.queuePosition ?? null });
-          else if (state !== 'connecting') setPhase({ name: state } as Phase);
+          else if (state === 'signing') setPhase({ name: 'signing' });
+          else if (state === 'finishing') setPhase({ name: 'finishing' });
           if (state === 'signing') haptic('tap');
         },
-        onInterim: (text) => {
-          if (session.current === current) setInterim(text);
+        onTranscript: (view) => {
+          if (session.current === current) setTranscript(view);
         },
-      });
-      session.current = current;
-
-      current.result.then(
-        (result) => {
+        onAttemptDone: (result) => {
           if (session.current !== current) return;
-          session.current = null; // The session closed itself once the text was final.
           notify.current.onRecognizingChange?.(false);
           // The API often returns a phrase or spelled-out letters; pick the answer out of it.
           const answer = cleanSignedAnswer(result.text, letter);
           if (!answer) {
-            setPhase({ name: 'error', message: 'I could not pick out a one or two word answer. Please sign it again.' });
+            setPhase({
+              name: 'unclear',
+              message: result.text
+                ? 'I could not pick out a one or two word answer. Press Redo to sign it again.'
+                : 'No signs were recognized. Press Redo to sign it again.',
+            });
             notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
             return;
           }
-          // No review step: the answer is submitted. The caller closes the sheet.
+          // The answer is final: hang up, then submit. The caller closes the view.
+          current.close();
+          session.current = null;
           notify.current.onAccept(answer, isLowConfidence(result));
         },
-        (error: unknown) => {
+        onEnd: (error) => {
           if (session.current !== current) return;
           session.current = null;
           notify.current.onRecognizingChange?.(false);
-          const code = error instanceof SignSpeakError ? error.code : undefined;
-          if (code === 'aborted') return;
-          if (code === 'idle') {
-            setPhase({ name: 'idle', note: 'The connection was closed while you were getting ready. Start when you are ready to sign.' });
+          if (error.code === 'idle') {
+            setPhase({ name: 'idle', note: 'The connection was closed because nothing was being signed. Press Redo to sign again.' });
             return;
           }
           setPhase({ name: 'error', message: describeSignSpeakError(error) });
           notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
         },
-      );
+      });
+      session.current = current;
     },
     [mint, letter],
   );
 
-  /** Opens the camera if it is off, then connects. */
-  const start = useCallback(
-    async (autoBegin: boolean) => {
-      const id = ++run.current;
-      const superseded = () => !alive.current || id !== run.current;
-      try {
-        let camera = streamRef.current;
-        if (!camera) {
-          camera = await openCamera();
-          if (superseded()) return stopCamera(camera);
-          streamRef.current = camera;
-          setStream(camera);
-        }
-        connect(camera, autoBegin);
-      } catch (error) {
-        if (superseded()) return;
-        if (error instanceof SignSpeakError && error.code === 'camera') setPhase({ name: 'camera-off' });
-        else setPhase({ name: 'error', message: describeSignSpeakError(error) });
+  /** Opens the camera if it is off, then connects. Recognition starts on admission. */
+  const start = useCallback(async () => {
+    const id = ++run.current;
+    const superseded = () => !alive.current || id !== run.current;
+    try {
+      let camera = streamRef.current;
+      if (!camera) {
+        camera = await openCamera();
+        if (superseded()) return stopCamera(camera);
+        streamRef.current = camera;
+        setStream(camera);
       }
-    },
-    [connect],
-  );
+      connect(camera);
+    } catch (error) {
+      if (superseded()) return;
+      if (error instanceof SignSpeakError && error.code === 'camera') setPhase({ name: 'camera-off' });
+      else setPhase({ name: 'error', message: describeSignSpeakError(error) });
+    }
+  }, [connect]);
 
-  // Open the camera and connect when the sheet opens; hang up and stop the camera when it closes.
+  // Start the camera and the session when the view opens; hang up and stop the camera when it closes.
   useEffect(() => {
     alive.current = true;
     // On the next tick: start() ends in state updates, which do not belong in the effect body.
-    const kickoff = setTimeout(() => void start(false), 0);
+    const kickoff = setTimeout(() => void start(), 0);
     return () => {
       clearTimeout(kickoff);
       alive.current = false;
@@ -175,34 +185,45 @@ export function AslRealtimeBody({
       if (next !== 'background') return;
       stopAll();
       setStream(null);
-      setInterim('');
+      setTranscript(EMPTY_TRANSCRIPT);
       notify.current.onRecognizingChange?.(false);
-      setPhase({ name: 'idle', note: 'Signing stopped while the app was in the background.' });
+      setPhase({ name: 'idle', note: 'Signing stopped while the app was in the background. Press Redo to sign again.' });
     });
     return () => subscription.remove();
   }, [stopAll]);
 
-  const restart = (autoBegin: boolean) => {
-    setPhase({ name: 'starting' });
-    void start(autoBegin);
+  /** Drop the transcript and sign again: on the open session if there is one, otherwise reconnect. */
+  const redo = () => {
+    haptic('tap');
+    setTranscript(EMPTY_TRANSCRIPT);
+    notify.current.onRecognizingChange?.(false);
+    if (session.current) {
+      session.current.begin();
+    } else {
+      setPhase({ name: 'starting' });
+      void start();
+    }
   };
 
-  const live = phase.name === 'connecting' || phase.name === 'waiting' || phase.name === 'ready' || phase.name === 'signing' || phase.name === 'finishing';
   const signing = phase.name === 'signing';
+  const attempt = signing || phase.name === 'finishing' || phase.name === 'unclear';
+  const showCamera = stream !== null && (phase.name === 'connecting' || phase.name === 'waiting' || attempt);
+  // What would be submitted if the attempt ended now.
+  const answer = cleanSignedAnswer(transcript.text, letter);
 
   const instruction =
     phase.name === 'starting'
       ? 'Starting the camera…'
       : phase.name === 'connecting'
-        ? 'Connecting to sign recognition…'
+        ? 'Connecting. Get ready to sign.'
         : phase.name === 'waiting'
           ? phase.position ? `Waiting in line. Position ${phase.position}.` : 'Waiting in line…'
-          : phase.name === 'ready'
-            ? `The timer is paused. Sign something that starts with ${letter}.`
-            : phase.name === 'signing'
-              ? 'Sign your answer now, then press Done.'
-              : phase.name === 'finishing'
-                ? 'Getting your answer. It is entered as soon as it comes back.'
+          : phase.name === 'signing'
+            ? `Sign something that starts with ${letter}. It is submitted when you stop.`
+            : phase.name === 'finishing'
+              ? 'Getting your answer…'
+              : phase.name === 'unclear'
+                ? phase.message
                 : phase.name === 'idle'
                   ? phase.note
                   : '';
@@ -228,7 +249,7 @@ export function AslRealtimeBody({
           <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.text }]}>{instruction}</Text>
         ) : null}
 
-        {stream && live ? (
+        {showCamera && stream ? (
           <View style={[styles.cameraFrame, { borderColor: signing ? colors.danger : colors.border, borderWidth: signing ? 6 : stroke }]}>
             <RealtimePreview stream={stream} />
             {signing ? (
@@ -239,50 +260,43 @@ export function AslRealtimeBody({
           </View>
         ) : null}
 
-        {signing || phase.name === 'finishing' ? (
-          <View
-            accessible
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={`Recognized so far: ${interim || 'nothing yet'}`}
-            style={[styles.interimBox, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
-            <Text style={[styles.interimLabel, { color: colors.textMuted }]}>Recognized so far</Text>
-            <Text style={[styles.interimText, { color: interim ? colors.text : colors.textMuted }]}>{interim || '…'}</Text>
+        {attempt ? (
+          <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Recognized so far: ${transcript.text || 'nothing yet'}`}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>Recognized so far</Text>
+              {/* Locked text, then the part that may still change in a lighter colour. */}
+              <Text style={[styles.transcript, { color: colors.text }]}>
+                {transcript.finalText}
+                {transcript.finalText && transcript.interimText ? ' ' : ''}
+                <Text style={{ color: colors.textMuted }}>{transcript.interimText}</Text>
+                {transcript.text ? '' : '…'}
+              </Text>
+            </View>
+            <View accessible accessibilityLabel={answer ? `Your answer: ${answer}` : 'No answer yet'}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>Your answer</Text>
+              <Text style={[styles.answer, { color: answer ? colors.text : colors.textMuted }]}>{answer || 'No answer yet'}</Text>
+            </View>
           </View>
         ) : null}
 
-        {phase.name === 'connecting' || phase.name === 'waiting' ? <Button label="Connecting…" disabled onPress={() => {}} /> : null}
-        {phase.name === 'ready' ? (
-          <Button
-            label="Start signing"
-            onPress={() => session.current?.begin()}
-            hint="Starts recognizing. Press Done when you have signed your answer."
-          />
-        ) : null}
         {signing ? (
           <Button
-            label="Done"
-            variant="danger"
+            label="Submit"
+            disabled={!transcript.text}
             onPress={() => {
               haptic('tap');
               session.current?.finish();
             }}
-            hint={`Stops by itself after ${MAX_SIGNING_SECONDS} seconds`}
+            hint={`Submits your answer now. It is also submitted when you stop signing, or after ${MAX_SIGNING_SECONDS} seconds.`}
           />
         ) : null}
-        {phase.name === 'finishing' ? (
+        {attempt || phase.name === 'idle' ? (
           <Button
-            label="Cancel"
+            label="Redo"
             variant="secondary"
-            onPress={() => {
-              session.current?.close();
-              session.current = null;
-              setInterim('');
-              setPhase({ name: 'idle', note: 'Cancelled. Start again when you are ready to sign.' });
-            }}
+            onPress={redo}
+            hint="Clears what was recognized and starts again"
           />
-        ) : null}
-        {phase.name === 'idle' ? (
-          <Button label="Start signing" onPress={() => restart(true)} hint="Connects, then starts recognizing straight away" />
         ) : null}
 
         {phase.name === 'camera-off' ? (
@@ -291,7 +305,7 @@ export function AslRealtimeBody({
               title="Camera is off"
               message="Same-Same needs the camera to see you sign. Video is sent to Sign-Speak for recognition and is not saved by the app. Allow the camera and try again, or type this answer instead."
               actionLabel="Try again"
-              onAction={() => restart(false)}
+              onAction={redo}
               secondaryLabel="Type instead"
               onSecondary={() => onUseKeyboard('Camera access is off, so this answer switched to typing.')}
             />
@@ -304,7 +318,7 @@ export function AslRealtimeBody({
             title="That did not work"
             message={phase.message}
             actionLabel="Try again"
-            onAction={() => restart(false)}
+            onAction={redo}
             secondaryLabel="Type this answer instead"
             onSecondary={() => onUseKeyboard(`${phase.message} Switched to typing.`)}
           />
@@ -313,7 +327,8 @@ export function AslRealtimeBody({
         {phase.name !== 'error' && phase.name !== 'camera-off' ? (
           <Button label="Type instead" variant="secondary" onPress={() => onUseKeyboard()} />
         ) : null}
-        <Button label="Close" variant="secondary" onPress={onClose} />
+        {/* Closing the view hangs up (the effect cleanup above) and returns to the round. */}
+        <Button label="Cancel" variant="secondary" onPress={onClose} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -330,7 +345,8 @@ const styles = StyleSheet.create({
   cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: 380, alignSelf: 'center' },
   badge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
   badgeText: { fontSize: 16, fontWeight: '800' },
-  interimBox: { borderRadius: RADIUS, padding: SPACE.md, gap: SPACE.xs },
-  interimLabel: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  interimText: { fontSize: 26, fontWeight: '800', minHeight: 34 },
+  box: { borderRadius: RADIUS, padding: SPACE.md, gap: SPACE.md },
+  label: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  transcript: { fontSize: 22, fontWeight: '700', minHeight: 30 },
+  answer: { fontSize: 28, fontWeight: '900', minHeight: 36 },
 });

@@ -203,7 +203,8 @@ The clients were written from Sign-Speak's v1 documentation at <https://docs.sig
 
 | File | Interface | API |
 | - | - | - |
-| `signSpeakRealtime.ts` | `startRealtimeSession(...)` gives `begin()`, `finish()`, `close()` and a `result` promise | `POST /realtime/calls` with the SDP offer and the client secret, then JSON events on the `sign-speak-events` data channel |
+| `signSpeakRealtime.ts` | `startRealtimeSession(...)` gives `begin()`, `finish()` and `close()`, and reports the transcript, each finished attempt and the session ending | `POST /realtime/calls` with the SDP offer and the client secret, then JSON events on the `sign-speak-events` data channel |
+| `realtimeTranscript.ts` | Builds one attempt's transcript from the events: every utterance and every final segment, in order | None |
 | `realtimeSessionConfig.ts` | The fixed session config, shared with the server route | None |
 | `webrtc.ts`, `webrtc.native.ts` | The camera and `RTCPeerConnection` on web (the browser) and on iOS and Android (`react-native-webrtc`) | None |
 | `signSpeak.ts` | `recognize(video): Promise<{ text, confidence? }>` | `POST /sign/translations` with the clip as base64, then `GET /sign/translations/{id}` |
@@ -214,8 +215,10 @@ How a realtime session runs:
 
 - **What is sent where.** The app token goes to our server only. The client secret goes to Sign-Speak only. The secret key never leaves the server.
 - **Camera.** The front camera at 640x480 and 30 frames a second (requested as `ideal`, on web and native), with no audio. Sign-Speak's FAQ recommends about 640x480 over 1080p: recognition is several times faster and accuracy holds up.
-- **One session per answer.** The session is closed when the answer is final, when the signing screen closes (which includes the round ending), when the app goes to the background, and after 20 seconds connected without signing. Sign-Speak's docs do not say what an open, idle session costs, so none is left open.
-- **Limits chosen here:** 30 seconds to connect, 10 seconds for one answer (it then stops by itself), 15 seconds to wait for the final text.
+- **One session per answer.** The session is closed when the answer is submitted, when the signing screen closes (which includes Cancel and the round ending), when the app goes to the background, and after 20 seconds connected with nothing being signed.
+- **Attempts.** One attempt is one `slr.start` ... `slr.stop` utterance. The app sends `slr.stop` itself when the transcript goes quiet; Sign-Speak then sends the final text. Redo sends `slr.stop` and `slr.start` and ignores what the dropped utterance still sends (there is no cancel event, so a dropped utterance may still be billed).
+- **Event log.** In a development build, every raw event of a session is printed to the Metro terminal on a line starting `[sign-speak rt]`, with the time since the session started, the clock time, the direction and the untouched payload. Sign-Speak's docs do not say what an open, idle session costs, so none is left open.
+- **Limits chosen here:** 30 seconds to connect, 1.5 seconds of unchanged transcript to finish an attempt, 10 seconds for one attempt at most, 15 seconds to wait for the final text (after which the text received so far is used).
 - **No hint.** Realtime sessions take no `hint`, so the request cannot ask for a bare one or two word answer. The cleanup in `signedAnswer.ts` does that work alone.
 - **Not documented, read defensively:** the layout of `error` events, and whether a browser can read the call URL (`Location` header) needed to hang up by request. If it cannot, closing the connection ends the call, which the docs allow.
 
@@ -232,7 +235,13 @@ Both clients have been tested against scripted responses that follow the documen
 
 ### ASL input (`AslCapture`)
 
-**Realtime** (`AslRealtimeCapture.tsx`): the screen opens the camera and connects. The player presses **Start signing**, signs, and presses **Done**. While they sign, a **Recognized so far** box shows the interim text live. The final text goes through the cleanup described above, and an answer of one or two words is entered at once; the player is back on the category list. There is no review step. To change a signed answer, sign again or switch that row to typing.
+**Realtime** (`AslRealtimeCapture.tsx`): there are no record buttons. Pressing Sign opens the signing view, which starts the camera and the session at once; recognition starts as soon as Sign-Speak admits the session.
+
+- **Live transcript.** Under the video, **Recognized so far** shows the locked text followed by the part that may still change. Under that, **Your answer** shows the cleaned answer that would be submitted.
+- **Submitting.** The answer is submitted when the transcript has not changed for about 1.5 seconds, when the player presses **Submit**, or 10 seconds after recognition started. The final text goes through the cleanup described above. There is no review step.
+- **Redo** clears the transcript and starts a fresh attempt on the same session, without reconnecting. If the session has already closed, it reconnects.
+- **Cancel** closes the session and returns to the round.
+- If no one or two word answer can be picked out, the view says so and stays connected for **Redo**.
 
 **Clip upload** (the fallback, in `AslCapture.tsx`): record a clip (up to 8 seconds, no audio) → recognize → submitted, with the same cleanup. While the clip is being recognized, a **Submission status** box shows where it is (clip ready, sent, waiting in line, recognizing, answer received) with a running seconds count.
 

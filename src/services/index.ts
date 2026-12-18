@@ -9,6 +9,7 @@ import { createDirectMinter, createProxyMinter, type MintClientSecret } from './
 import { webrtcAvailable } from './webrtc';
 
 export * from './signSpeak';
+export * from './realtimeTranscript';
 export * from './signSpeakRealtime';
 export { createMockSignSpeak } from './signSpeakMock';
 
