@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "things-in-a-kitchen",
+      "text": "Things in a kitchen"
+    },
+    {
+      "id": "animals",
+      "text": "Animals"
+    },
+    {
+      "id": "foods",
+      "text": "Foods"
+    },
+    {
+      "id": "cities",
+      "text": "Cities"
+    },
+    {
+      "id": "countries",
+      "text": "Countries"
+    },
+    {
+      "id": "things-you-wear",
+      "text": "Things you wear"
+    },
+    {
+      "id": "sports-and-games",
+      "text": "Sports and games"
+    },
+    {
+      "id": "jobs",
+      "text": "Jobs"
+    },
+    {
+      "id": "things-at-a-beach",
+      "text": "Things at a beach"
+    },
+    {
+      "id": "movie-titles",
+      "text": "Movie titles"
+    },
+    {
+      "id": "fruits-and-vegetables",
+      "text": "Fruits and vegetables"
+    },
+    {
+      "id": "things-in-a-school",
+      "text": "Things in a school"
+    },
+    {
+      "id": "things-that-are-cold",
+      "text": "Things that are cold"
+    },
+    {
+      "id": "things-that-are-hot",
+      "text": "Things that are hot"
+    },
+    {
+      "id": "hobbies",
+      "text": "Hobbies"
+    },
+    {
+      "id": "things-in-a-park",
+      "text": "Things in a park"
+    },
+    {
+      "id": "drinks",
+      "text": "Drinks"
+    },
+    {
+      "id": "things-with-wheels",
+      "text": "Things with wheels"
+    },
+    {
+      "id": "things-in-a-bathroom",
+      "text": "Things in a bathroom"
+    },
+    {
+      "id": "musical-instruments",
+      "text": "Musical instruments"
+    },
+    {
+      "id": "things-you-find-outdoors",
+      "text": "Things you find outdoors"
+    },
+    {
+      "id": "colors-and-shades",
+      "text": "Colors and shades"
+    },
+    {
+      "id": "things-in-an-office",
+      "text": "Things in an office"
+    },
+    {
+      "id": "famous-people",
+      "text": "Famous people"
+    },
+    {
+      "id": "things-that-are-round",
+      "text": "Things that are round"
+    },
+    {
+      "id": "things-in-a-grocery-store",
+      "text": "Things in a grocery store"
+    },
+    {
+      "id": "tv-shows",
+      "text": "TV shows"
+    },
+    {
+      "id": "book-titles",
+      "text": "Book titles"
+    },
+    {
+      "id": "things-you-plug-in",
+      "text": "Things you plug in"
+    },
+    {
+      "id": "things-in-a-bedroom",
+      "text": "Things in a bedroom"
+    },
+    {
+      "id": "things-at-a-party",
+      "text": "Things at a party"
+    },
+    {
+      "id": "toys",
+      "text": "Toys"
+    },
+    {
+      "id": "desserts",
+      "text": "Desserts"
+    },
+    {
+      "id": "things-that-fly",
+      "text": "Things that fly"
+    },
+    {
+      "id": "things-in-the-ocean",
+      "text": "Things in the ocean"
+    },
+    {
+      "id": "things-you-do-on-vacation",
+      "text": "Things you do on vacation"
+    },
+    {
+      "id": "things-at-a-zoo",
+      "text": "Things at a zoo"
+    },
+    {
+      "id": "tools",
+      "text": "Tools"
+    },
+    {
+      "id": "things-that-smell-good",
+      "text": "Things that smell good"
+    },
+    {
+      "id": "things-in-a-garage",
+      "text": "Things in a garage"
+    },
+    {
+      "id": "breakfast-foods",
+      "text": "Breakfast foods"
+    },
+    {
+      "id": "things-made-of-metal",
+      "text": "Things made of metal"
+    },
+    {
+      "id": "things-in-a-hospital",
+      "text": "Things in a hospital"
+    },
+    {
+      "id": "things-you-can-fold",
+      "text": "Things you can fold"
+    },
+    {
+      "id": "things-that-are-sticky",
+      "text": "Things that are sticky"
+    },
+    {
+      "id": "things-in-a-backpack",
+      "text": "Things in a backpack"
+    },
+    {
+      "id": "things-at-a-wedding",
+      "text": "Things at a wedding"
+    },
+    {
+      "id": "things-on-a-farm",
+      "text": "Things on a farm"
+    },
+    {
+      "id": "trees-plants-and-flowers",
+      "text": "Trees, plants and flowers"
+    },
+    {
+      "id": "things-you-do-every-day",
+      "text": "Things you do every day"
+    },
+    {
+      "id": "things-at-a-restaurant",
+      "text": "Things at a restaurant"
+    },
+    {
+      "id": "things-that-are-soft",
+      "text": "Things that are soft"
+    },
+    {
+      "id": "things-in-the-sky",
+      "text": "Things in the sky"
+    },
+    {
+      "id": "pizza-toppings",
+      "text": "Pizza toppings"
+    },
+    {
+      "id": "things-you-find-in-a-garden",
+      "text": "Things you find in a garden"
+    },
+    {
+      "id": "snacks",
+      "text": "Snacks"
+    },
+    {
+      "id": "things-that-make-you-laugh",
+      "text": "Things that make you laugh"
+    },
+    {
+      "id": "things-at-a-sports-game",
+      "text": "Things at a sports game"
+    },
+    {
+      "id": "insects-and-bugs",
+      "text": "Insects and bugs"
+    },
+    {
+      "id": "things-you-can-sit-on",
+      "text": "Things you can sit on"
+    },
+    {
+      "id": "things-in-a-living-room",
+      "text": "Things in a living room"
+    },
+    {
+      "id": "holiday-things",
+      "text": "Holiday things"
+    },
+    {
+      "id": "things-that-are-tiny",
+      "text": "Things that are tiny"
+    },
+    {
+      "id": "things-you-take-camping",
+      "text": "Things you take camping"
+    },
+    {
+      "id": "things-in-a-hotel",
+      "text": "Things in a hotel"
+    },
+    {
+      "id": "things-that-grow",
+      "text": "Things that grow"
+    },
+    {
+      "id": "things-you-keep-in-a-pocket",
+      "text": "Things you keep in a pocket"
+    },
+    {
+      "id": "things-at-an-airport",
+      "text": "Things at an airport"
+    },
+    {
+      "id": "school-subjects",
+      "text": "School subjects"
+    },
+    {
+      "id": "things-that-are-green",
+      "text": "Things that are green"
+    },
+    {
+      "id": "places-to-go-on-a-date",
+      "text": "Places to go on a date"
+    },
+    {
+      "id": "things-you-can-open",
+      "text": "Things you can open"
+    },
+    {
+      "id": "things-found-in-a-desk",
+      "text": "Things found in a desk"
+    },
+    {
+      "id": "languages",
+      "text": "Languages"
+    },
+    {
+      "id": "things-at-a-museum",
+      "text": "Things at a museum"
+    },
+    {
+      "id": "ways-to-travel",
+      "text": "Ways to travel"
+    },
+    {
+      "id": "things-in-a-first-aid-kit",
+      "text": "Things in a first aid kit"
+    },
+    {
+      "id": "gifts",
+      "text": "Gifts"
+    },
+    {
+      "id": "things-that-need-batteries",
+      "text": "Things that need batteries"
+    }
+  ]
+}

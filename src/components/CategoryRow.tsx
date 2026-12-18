@@ -1,0 +1,98 @@
+import { memo } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { checkAnswer, type AnswerStatus, type Category, type InputMode } from '@/game';
+import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
+
+import { Button } from './Button';
+import { InputModeToggle } from './InputModeToggle';
+
+interface CategoryRowProps {
+  index: number;
+  category: Category;
+  letter: string;
+  answer: string;
+  mode: InputMode;
+  /** Shown under the input, e.g. why signing fell back to typing. */
+  notice?: string;
+  /** Marley is currently signing this category. */
+  highlighted?: boolean;
+  onChangeAnswer: (categoryId: string, text: string) => void;
+  onChangeMode: (categoryId: string, mode: InputMode) => void;
+  onRequestSign: (categoryId: string) => void;
+  /** Fired when the player leaves the text field, with the answer's status. */
+  onCommit?: (categoryId: string, status: AnswerStatus) => void;
+}
+
+function CategoryRowInner({
+  index, category, letter, answer, mode, notice, highlighted,
+  onChangeAnswer, onChangeMode, onRequestSign, onCommit,
+}: CategoryRowProps) {
+  const { colors, stroke } = useTheme();
+  const status = checkAnswer(answer, letter);
+  const statusText =
+    status === 'valid' ? `✓ Starts with ${letter}` : status === 'wrong-letter' ? `✗ Must start with ${letter}` : '';
+  const statusColor = status === 'valid' ? colors.success : colors.danger;
+
+  return (
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: colors.surface, borderColor: highlighted ? colors.primary : colors.border, borderWidth: highlighted ? stroke + 2 : stroke },
+      ]}>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          {index + 1}. {category.text}
+        </Text>
+        <InputModeToggle value={mode} onChange={(m) => onChangeMode(category.id, m)} context={category.text} />
+      </View>
+
+      {mode === 'keyboard' ? (
+        <TextInput
+          value={answer}
+          onChangeText={(text) => onChangeAnswer(category.id, text)}
+          onBlur={() => onCommit?.(category.id, checkAnswer(answer, letter))}
+          placeholder={`${letter}…`}
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="done"
+          maxLength={60}
+          accessibilityLabel={`Answer for ${category.text}, starting with ${letter}`}
+          style={[styles.input, { color: colors.text, borderColor: colors.border, borderWidth: stroke, backgroundColor: colors.background }]}
+        />
+      ) : (
+        <View style={styles.signRow}>
+          <Text style={[styles.signed, { color: answer ? colors.text : colors.textMuted }]} numberOfLines={2}>
+            {answer || 'No answer yet'}
+          </Text>
+          <Button
+            label={answer ? 'Sign again' : 'Sign answer'}
+            hint={`Opens the camera to sign your answer for ${category.text}`}
+            onPress={() => onRequestSign(category.id)}
+          />
+        </View>
+      )}
+
+      {statusText ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.status, { color: statusColor }]}>
+          {statusText}
+        </Text>
+      ) : null}
+      {notice ? <Text style={[styles.notice, { color: colors.text }]}>{notice}</Text> : null}
+    </View>
+  );
+}
+
+export const CategoryRow = memo(CategoryRowInner);
+
+const styles = StyleSheet.create({
+  row: { borderRadius: RADIUS, padding: SPACE.md, gap: SPACE.sm },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm, flexWrap: 'wrap' },
+  title: { fontSize: 19, fontWeight: '700', flexShrink: 1, flexGrow: 1, minWidth: 140 },
+  input: { minHeight: TOUCH, borderRadius: RADIUS, paddingHorizontal: SPACE.md, fontSize: 20 },
+  signRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  signed: { flex: 1, fontSize: 20, fontWeight: '600' },
+  status: { fontSize: 16, fontWeight: '700' },
+  notice: { fontSize: 15 },
+});

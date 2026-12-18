@@ -1,0 +1,27 @@
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+
+import { useTheme } from '@/theme';
+
+export default function RootLayout() {
+  const { colors, dark } = useTheme();
+  return (
+    <>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.text,
+          headerTitleStyle: { fontWeight: '800' },
+          contentStyle: { backgroundColor: colors.background },
+        }}>
+        <Stack.Screen name="index" options={{ title: 'Same-Same' }} />
+        <Stack.Screen name="setup" options={{ title: 'Round setup' }} />
+        <Stack.Screen name="play" options={{ title: 'Play', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen name="results" options={{ title: 'Results', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="about" options={{ title: 'About' }} />
+      </Stack>
+    </>
+  );
+}

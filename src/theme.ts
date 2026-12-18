@@ -1,0 +1,85 @@
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
+
+import { useGameStore } from '@/store/gameStore';
+
+export interface Palette {
+  background: string;
+  surface: string;
+  text: string;
+  textMuted: string;
+  border: string;
+  primary: string;
+  onPrimary: string;
+  success: string;
+  onSuccess: string;
+  warning: string;
+  onWarning: string;
+  danger: string;
+  onDanger: string;
+}
+
+// Text/background pairs below meet WCAG AA (4.5:1); the high-contrast sets meet AAA (7:1).
+const light: Palette = {
+  background: '#F6F7FB', surface: '#FFFFFF', text: '#14161F', textMuted: '#4A5063', border: '#8A90A3',
+  primary: '#3B2FC9', onPrimary: '#FFFFFF', success: '#0B6B3A', onSuccess: '#FFFFFF',
+  warning: '#FFC53D', onWarning: '#1F1600', danger: '#B3261E', onDanger: '#FFFFFF',
+};
+const dark: Palette = {
+  background: '#101218', surface: '#1B1E28', text: '#F2F3F7', textMuted: '#B4B9C9', border: '#6F768C',
+  primary: '#A9A2FF', onPrimary: '#12104A', success: '#6FDC9F', onSuccess: '#00210F',
+  warning: '#FFC53D', onWarning: '#1F1600', danger: '#FF8A80', onDanger: '#3B0A06',
+};
+const lightHigh: Palette = {
+  background: '#FFFFFF', surface: '#FFFFFF', text: '#000000', textMuted: '#1A1A1A', border: '#000000',
+  primary: '#1B0F8F', onPrimary: '#FFFFFF', success: '#004D25', onSuccess: '#FFFFFF',
+  warning: '#FFD60A', onWarning: '#000000', danger: '#8A0000', onDanger: '#FFFFFF',
+};
+const darkHigh: Palette = {
+  background: '#000000', surface: '#000000', text: '#FFFFFF', textMuted: '#EDEDED', border: '#FFFFFF',
+  primary: '#C9C4FF', onPrimary: '#000000', success: '#8DF5B8', onSuccess: '#000000',
+  warning: '#FFD60A', onWarning: '#000000', danger: '#FFB3AB', onDanger: '#000000',
+};
+
+/** Minimum touch target, in dp. Above the 44pt (iOS) and 48dp (Android) guidelines. */
+export const TOUCH = 52;
+export const RADIUS = 14;
+export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+
+function useSystemHighContrast(): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const query =
+      Platform.OS === 'ios'
+        ? AccessibilityInfo.isDarkerSystemColorsEnabled?.()
+        : Platform.OS === 'android'
+          ? AccessibilityInfo.isHighTextContrastEnabled?.()
+          : undefined;
+    query?.then((v) => live && setEnabled(Boolean(v))).catch(() => {});
+    const event = Platform.OS === 'ios' ? 'darkerSystemColorsChanged' : 'highTextContrastChanged';
+    const sub = Platform.OS === 'web' ? undefined : AccessibilityInfo.addEventListener(event, setEnabled);
+    return () => {
+      live = false;
+      sub?.remove();
+    };
+  }, []);
+  return enabled;
+}
+
+export interface Theme {
+  colors: Palette;
+  dark: boolean;
+  highContrast: boolean;
+  /** Border width for controls: thicker in high contrast. */
+  stroke: number;
+}
+
+export function useTheme(): Theme {
+  const isDark = useColorScheme() === 'dark';
+  const systemHigh = useSystemHighContrast();
+  const forcedHigh = useGameStore((s) => s.settings.highContrast);
+  const highContrast = systemHigh || forcedHigh;
+  const colors = highContrast ? (isDark ? darkHigh : lightHigh) : isDark ? dark : light;
+  return { colors, dark: isDark, highContrast, stroke: highContrast ? 3 : 1.5 };
+}

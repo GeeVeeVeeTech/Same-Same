@@ -1,0 +1,45 @@
+import { useRouter } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '@/components/Button';
+import { Mascot, MascotWatermark } from '@/components/Mascot';
+import { Body, Screen } from '@/components/Screen';
+import { formatTime } from '@/game';
+import { useGameStore } from '@/store/gameStore';
+import { SPACE, useTheme } from '@/theme';
+
+export default function HomeScreen() {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const timerSeconds = useGameStore((s) => s.settings.timerSeconds);
+  const categoryCount = useGameStore((s) => s.settings.categoryCount);
+  const prepareRound = useGameStore((s) => s.prepareRound);
+
+  return (
+    <Screen>
+      <View style={styles.hero}>
+        <Mascot state="idle" size={220} animated />
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Same-Same</Text>
+        <Body style={styles.center}>
+          One letter. {categoryCount} categories. {formatTime(timerSeconds)} on the clock. Type or sign your answers.
+        </Body>
+      </View>
+      <Button
+        label="Play"
+        onPress={() => {
+          prepareRound();
+          router.push('/setup');
+        }}
+      />
+      <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
+      <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
+      <MascotWatermark />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.xl },
+  title: { fontSize: 44, fontWeight: '900' },
+  center: { textAlign: 'center' },
+});
