@@ -42,7 +42,9 @@ Notes for testing ASL input:
 | - | - | - |
 | `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` | App | Address of the deployed proxy, ending in `/api/signspeak`. The production path. |
 | `EXPO_PUBLIC_SIGN_SPEAK_API_KEY` | App, **development only** | Direct Sign-Speak key, used when no proxy URL is set. Ignored by production builds. |
+| `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` | App | Shared app token sent to the proxy. Must match `SIGN_SPEAK_APP_TOKEN`. |
 | `SIGN_SPEAK_API_KEY` | Server only | The key the proxy uses. Never bundled into the app. |
+| `SIGN_SPEAK_APP_TOKEN` | Server only | The app token the proxy requires. |
 | `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Recognition model. Default `iris.5.glance`. |
 
 `.env` is in `.gitignore`. Do not commit it.
@@ -65,6 +67,7 @@ The "Use mock service" setting overrides all of these.
 `app/api/signspeak/[...path]+api.ts` is an Expo Router API route. Its logic is in `src/server/signSpeakProxy.ts`.
 
 - **Key:** it reads `SIGN_SPEAK_API_KEY` from the server environment, adds it as the `Authorization` header, and never returns it.
+- **App token:** every request must carry an `X-App-Token` header equal to `SIGN_SPEAK_APP_TOKEN`, or it gets a 401. The token is not passed on to Sign-Speak. If the server has no token configured, the proxy answers 500 instead of running open.
 - **Allowlist:** it forwards only the three recognition calls the app makes, and answers 404 for anything else:
   - `POST /sign/translations`
   - `GET /sign/translations/{id}`
@@ -73,7 +76,9 @@ The "Use mock service" setting overrides all of these.
 - **Rate limit, per IP address per minute:** 10 new recognitions and 300 requests in total (one recognition polls about once a second).
 - **Timeout:** 30 seconds waiting for Sign-Speak, then a 504.
 
-The rate limit is held in memory, so each server instance counts separately. It is a brake on abuse, not an exact quota. The proxy does not authenticate callers: anyone who knows the URL can use it within those limits.
+The rate limit is held in memory, so each server instance counts separately. It is a brake on abuse, not an exact quota.
+
+**The app token is not real security.** The app sends `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN`, which is bundled into the app like every `EXPO_PUBLIC_` value, so anyone who takes the app apart can read it. It stops drive-by use of the proxy URL and nothing more. The proper fix is per-user sign-in, or device attestation (App Attest on iOS, Play Integrity on Android).
 
 `web.output` is set to `"server"` in `app.json`, which API routes require.
 
@@ -92,6 +97,13 @@ The rate limit is held in memory, so each server instance counts separately. It 
    eas env:create --name SIGN_SPEAK_API_KEY --value <your key> --environment production --visibility sensitive
    ```
 
+   Then make up an app token and store it the same way:
+
+   ```bash
+   openssl rand -hex 32    # prints a random token; use it below and in step 4
+   eas env:create --name SIGN_SPEAK_APP_TOKEN --value <the token> --environment production --visibility sensitive
+   ```
+
 3. Build the server bundle and deploy it. The first deploy asks you to pick a preview subdomain.
 
    ```bash
@@ -105,17 +117,19 @@ The rate limit is held in memory, so each server instance counts separately. It 
    ```bash
    # .env, and the same variable in the EAS environment used for app builds
    EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL=https://<your-subdomain>.expo.app/api/signspeak
+   EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN=<the token>
    ```
 
    Restart the dev server (`npx expo start --clear`) or rebuild the app so the new value is picked up.
 
-5. Check it. This should answer 404, which shows the route is live and the allowlist is working:
+5. Check it. The first call should answer 404 (the route is live and the allowlist works). The second should answer 401 (the app token is required):
 
    ```bash
    curl -i https://<your-subdomain>.expo.app/api/signspeak/usage
+   curl -i https://<your-subdomain>.expo.app/api/signspeak/sign/translations/test
    ```
 
-To run the proxy locally instead, put `SIGN_SPEAK_API_KEY` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
+To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKEN` and the matching `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
 
 ## Architecture
 
@@ -241,6 +255,6 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 - **Multiplayer.** Shared rounds, and a `Scorer` that cancels duplicate answers between players.
 - **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
 - **Deploy the proxy** (steps above) and set the proxy URL for production builds.
-- **Harden the proxy.** It has no caller authentication and its rate limit is per server instance. Add app attestation or user sign-in, and a shared rate-limit store.
+- **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.
 - **Test against the live Sign-Speak API** on real iOS and Android clips. Tune the confidence threshold and check fingerspelling.
 - **Pause abuse.** The timer is paused for as long as the signing screen is open, so a player could open it just to stop the clock. Consider pausing only while recording and recognizing, or capping the pause.

@@ -5,6 +5,9 @@
  * server. This module never reads the environment itself and never puts the
  * key in a response; the route file passes the key in.
  *
+ * Callers must send the shared app token. That token ships inside the app, so it
+ * is not real security: it stops drive-by use of the URL, nothing more.
+ *
  * Only the endpoints the app uses are forwarded. Everything else is a 404.
  */
 
@@ -36,6 +39,11 @@ export const DEFAULT_PROXY_LIMITS: ProxyLimits = {
 export interface ProxyOptions {
   /** Sign-Speak secret key. Undefined makes every request a 500 "not configured". */
   apiKey: string | undefined;
+  /**
+   * Shared app token. Callers must send it in the X-App-Token header.
+   * Undefined also makes every request a 500: the proxy never runs open.
+   */
+  appToken: string | undefined;
   upstreamBaseUrl?: string;
   limits?: Partial<ProxyLimits>;
   fetchImpl?: typeof fetch;
@@ -61,6 +69,14 @@ export const ALLOWED_ROUTES: readonly AllowedRoute[] = [
 
 /** Where the route is mounted. The rest of the path is the Sign-Speak path. */
 export const PROXY_MOUNT = '/api/signspeak/';
+export const APP_TOKEN_HEADER = 'X-App-Token';
+
+/** Compares without stopping at the first difference, so timing does not leak the token. */
+function sameToken(given: string, expected: string): boolean {
+  let diff = given.length ^ expected.length;
+  for (let i = 0; i < expected.length; i++) diff |= (given.charCodeAt(i) || 0) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
 
 function json(status: number, code: string, message: string, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify({ error: { type: 'proxy_error', code, message } }), {
@@ -117,7 +133,13 @@ export function createSignSpeakProxy(options: ProxyOptions): (request: Request) 
       return json(429, 'rate_limited', 'Too many requests. Try again shortly.', { 'Retry-After': String(retryAfter) });
     }
 
-    if (!options.apiKey) return json(500, 'proxy_not_configured', 'The server has no Sign-Speak key configured.');
+    if (!options.apiKey || !options.appToken) {
+      return json(500, 'proxy_not_configured', 'The server is missing its Sign-Speak key or app token.');
+    }
+    // Checked after the rate limit, so guesses at the token are limited too.
+    if (!sameToken(request.headers.get(APP_TOKEN_HEADER) ?? '', options.appToken)) {
+      return json(401, 'invalid_app_token', 'Missing or wrong app token.');
+    }
 
     let body: ArrayBuffer | undefined;
     if (route.hasBody) {

@@ -126,11 +126,19 @@ describe('Sign-Speak client', () => {
 
   it('sends no key through the proxy', async () => {
     const { fetchImpl, calls } = scriptedFetch([job('completed', { text: 'Bus' })]);
-    const client = createProxySignSpeakClient('https://proxy.example/api/', { ...base, fetchImpl });
+    const client = createProxySignSpeakClient('https://proxy.example/api/', { ...base, fetchImpl, appToken: 'tok' });
     expect(client.kind).toBe('proxy');
     await client.recognize({ uri: 'a.mp4' });
     expect(calls[0].url).toBe('https://proxy.example/api/sign/translations');
-    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers['X-App-Token']).toBe('tok');
+  });
+
+  it('does not send the app token on direct calls to Sign-Speak', async () => {
+    const { fetchImpl, calls } = scriptedFetch([job('completed', { text: 'Bus' })]);
+    await createSignSpeakClient({ ...base, apiKey: 'k', appToken: 'tok', fetchImpl }).recognize({ uri: 'a.mp4' });
+    expect((calls[0].init.headers as Record<string, string>)['X-App-Token']).toBeUndefined();
   });
 });
 

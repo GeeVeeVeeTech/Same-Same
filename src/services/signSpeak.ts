@@ -128,6 +128,8 @@ export interface SignSpeakClientConfig {
   /** Sent as `Authorization: Bearer`. Omit when `baseUrl` is a proxy that adds the key. */
   apiKey?: string;
   baseUrl?: string;
+  /** Shared app token for our proxy, sent as X-App-Token. Not used for direct calls. */
+  appToken?: string;
   model?: string;
   /** Budget for the whole create + poll loop. */
   timeoutMs?: number;
@@ -208,6 +210,7 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 ): Promise<T> {
   const {
     apiKey,
+    appToken,
     baseUrl = SIGN_SPEAK_BASE_URL,
     timeoutMs = 45_000,
     pollIntervalMs = 1_000,
@@ -233,6 +236,7 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (appToken && kind === 'proxy') headers['X-App-Token'] = appToken;
 
   const abortError = () =>
     timedOut
@@ -342,7 +346,7 @@ export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignS
 /**
  * Production path: requests go to our proxy (app/api/signspeak/[...path]+api.ts),
  * which adds the secret key on the server. `proxyUrl` ends in /api/signspeak.
- * No key is sent from the app.
+ * No Sign-Speak key is sent from the app, only the shared app token.
  */
 export function createProxySignSpeakClient(
   proxyUrl: string,

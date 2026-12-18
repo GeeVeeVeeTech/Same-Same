@@ -11,6 +11,7 @@ export { createMockSignSpeak } from './signSpeakMock';
 
 // Expo inlines EXPO_PUBLIC_ variables at build time; they must be read with dot notation.
 const PROXY_URL = process.env.EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL?.trim() || undefined;
+const APP_TOKEN = process.env.EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN?.trim() || undefined;
 const MODEL = process.env.EXPO_PUBLIC_SIGN_SPEAK_MODEL?.trim() || undefined;
 // Sign-Speak keys are secret keys. The direct key is read in development only, so
 // the bundler drops it from production builds, which must go through the proxy.
@@ -68,7 +69,7 @@ export function getSignSpeakService({ useMock, letter }: ServiceChoice): SignSpe
   const mode = useMock ? 'mock' : signSpeakMode;
   switch (mode) {
     case 'proxy':
-      return createProxySignSpeakClient(PROXY_URL as string, { model: MODEL });
+      return createProxySignSpeakClient(PROXY_URL as string, { model: MODEL, appToken: APP_TOKEN });
     case 'direct':
       return createSignSpeakClient({ apiKey: DEV_API_KEY, model: MODEL });
     case 'mock':
