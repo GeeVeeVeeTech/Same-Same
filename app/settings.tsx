@@ -4,9 +4,16 @@ import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { ALPHABET, TIMER_OPTIONS_SECONDS, availableLetters, formatTime, spokenTime, type InputMode } from '@/game';
-import { isSignSpeakConfigured } from '@/services';
+import { signSpeakMode, type SignSpeakMode } from '@/services';
 import { useGameStore, type Settings } from '@/store/gameStore';
 import { SPACE, TOUCH, useTheme } from '@/theme';
+
+const MODE_TEXT: Record<SignSpeakMode, string> = {
+  proxy: 'Connected through the Same-Same server.',
+  direct: 'Development: calling Sign-Speak directly with the key from .env.',
+  mock: 'Nothing is configured, so the mock service is used.',
+  unconfigured: 'Configuration error: this build has no Sign-Speak server address, so signing answers is unavailable.',
+};
 
 type ToggleKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 
@@ -85,9 +92,7 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <Heading>Sign-Speak</Heading>
         <Body muted>
-          {isSignSpeakConfigured
-            ? 'Connected: a Sign-Speak key or proxy is configured.'
-            : 'No Sign-Speak key is configured, so the mock service is used.'}
+          {MODE_TEXT[signSpeakMode]}
         </Body>
         <Toggle field="useMockAsl" label="Use mock service" detail="Fake sign recognition, with no camera clip sent anywhere. For development and demos." />
       </View>

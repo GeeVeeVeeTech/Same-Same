@@ -1,0 +1,161 @@
+/**
+ * Server-side proxy for Sign-Speak, used by app/api/signspeak/[...path]+api.ts.
+ *
+ * The app calls this instead of Sign-Speak, so the secret key stays on the
+ * server. This module never reads the environment itself and never puts the
+ * key in a response; the route file passes the key in.
+ *
+ * Only the endpoints the app uses are forwarded. Everything else is a 404.
+ */
+
+export interface ProxyLimits {
+  /** Largest request body accepted, in bytes. */
+  maxBodyBytes: number;
+  /** Per-IP cap on all requests in one window (polling included). */
+  maxRequestsPerWindow: number;
+  /** Per-IP cap on new recognitions in one window. These are the calls that cost money. */
+  maxCreatesPerWindow: number;
+  windowMs: number;
+  /** How long to wait for Sign-Speak before answering 504. */
+  upstreamTimeoutMs: number;
+}
+
+/**
+ * Clips are at most 8 seconds of 480p video with no audio (a few MB), sent as
+ * base64 inside JSON (about 4/3 the size). 25 MB leaves generous headroom.
+ */
+export const DEFAULT_PROXY_LIMITS: ProxyLimits = {
+  maxBodyBytes: 25 * 1024 * 1024,
+  // One recognition is 1 create plus up to ~45 one-second polls.
+  maxRequestsPerWindow: 300,
+  maxCreatesPerWindow: 10,
+  windowMs: 60_000,
+  upstreamTimeoutMs: 30_000,
+};
+
+export interface ProxyOptions {
+  /** Sign-Speak secret key. Undefined makes every request a 500 "not configured". */
+  apiKey: string | undefined;
+  upstreamBaseUrl?: string;
+  limits?: Partial<ProxyLimits>;
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+}
+
+interface AllowedRoute {
+  method: 'GET' | 'POST';
+  pattern: RegExp;
+  /** Counts against the stricter "create" limit. */
+  create?: boolean;
+  hasBody?: boolean;
+}
+
+const ID = '[A-Za-z0-9_-]{1,128}';
+
+/** The allowlist: sign language recognition only. */
+export const ALLOWED_ROUTES: readonly AllowedRoute[] = [
+  { method: 'POST', pattern: /^sign\/translations$/, create: true, hasBody: true },
+  { method: 'GET', pattern: new RegExp(`^sign/translations/${ID}$`) },
+  { method: 'POST', pattern: new RegExp(`^sign/translations/${ID}/cancel$`) },
+];
+
+/** Where the route is mounted. The rest of the path is the Sign-Speak path. */
+export const PROXY_MOUNT = '/api/signspeak/';
+
+function json(status: number, code: string, message: string, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify({ error: { type: 'proxy_error', code, message } }), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
+  });
+}
+
+function clientIp(request: Request): string {
+  const h = request.headers;
+  return (
+    h.get('cf-connecting-ip') ||
+    h.get('x-real-ip') ||
+    h.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown'
+  );
+}
+
+/**
+ * Builds the request handler. Rate-limit state lives in memory, so it is per
+ * server instance: a simple brake on abuse, not a precise global quota.
+ */
+export function createSignSpeakProxy(options: ProxyOptions): (request: Request) => Promise<Response> {
+  const limits = { ...DEFAULT_PROXY_LIMITS, ...options.limits };
+  const upstream = (options.upstreamBaseUrl ?? 'https://api.sign-speak.com/v1').replace(/\/+$/, '');
+  const now = options.now ?? Date.now;
+  const windows = new Map<string, { start: number; requests: number; creates: number }>();
+
+  const overLimit = (ip: string, isCreate: boolean): number | null => {
+    const t = now();
+    if (windows.size > 5000) {
+      for (const [key, w] of windows) if (t - w.start >= limits.windowMs) windows.delete(key);
+    }
+    let w = windows.get(ip);
+    if (!w || t - w.start >= limits.windowMs) {
+      w = { start: t, requests: 0, creates: 0 };
+      windows.set(ip, w);
+    }
+    w.requests += 1;
+    if (isCreate) w.creates += 1;
+    const blocked = w.requests > limits.maxRequestsPerWindow || w.creates > limits.maxCreatesPerWindow;
+    return blocked ? Math.max(1, Math.ceil((w.start + limits.windowMs - t) / 1000)) : null;
+  };
+
+  return async function handle(request: Request): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    const at = pathname.indexOf(PROXY_MOUNT);
+    const path = at === -1 ? '' : pathname.slice(at + PROXY_MOUNT.length).replace(/\/+$/, '');
+    const route = ALLOWED_ROUTES.find((r) => r.method === request.method && r.pattern.test(path));
+    if (!route) return json(404, 'not_found', 'Not found.');
+
+    const retryAfter = overLimit(clientIp(request), route.create === true);
+    if (retryAfter !== null) {
+      return json(429, 'rate_limited', 'Too many requests. Try again shortly.', { 'Retry-After': String(retryAfter) });
+    }
+
+    if (!options.apiKey) return json(500, 'proxy_not_configured', 'The server has no Sign-Speak key configured.');
+
+    let body: ArrayBuffer | undefined;
+    if (route.hasBody) {
+      const declared = Number(request.headers.get('content-length') ?? '0');
+      if (declared > limits.maxBodyBytes) return json(413, 'payload_too_large', 'The clip is too large.');
+      if (!(request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
+        return json(400, 'invalid_content_type', 'Send application/json.');
+      }
+      body = await request.arrayBuffer();
+      // Content-Length can be missing or wrong, so check what actually arrived.
+      if (body.byteLength > limits.maxBodyBytes) return json(413, 'payload_too_large', 'The clip is too large.');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), limits.upstreamTimeoutMs);
+    try {
+      const response = await (options.fetchImpl ?? fetch)(`${upstream}/${path}`, {
+        method: route.method,
+        headers: {
+          Authorization: `Bearer ${options.apiKey}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body,
+        signal: controller.signal,
+      });
+      // Pass through the status and JSON body. Only safe, useful headers are copied.
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+      for (const name of ['retry-after', 'request-id']) {
+        const value = response.headers.get(name);
+        if (value) headers[name] = value;
+      }
+      return new Response(await response.text(), { status: response.status, headers });
+    } catch {
+      return controller.signal.aborted
+        ? json(504, 'upstream_timeout', 'Sign-Speak did not answer in time.')
+        : json(502, 'upstream_unreachable', 'Could not reach Sign-Speak.');
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}

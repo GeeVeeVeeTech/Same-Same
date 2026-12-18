@@ -51,6 +51,7 @@ export interface SignSpeakService {
 
 export type SignSpeakErrorCode =
   | 'missing-key'
+  | 'not-configured'
   | 'unauthorized'
   | 'quota'
   | 'rate-limited'
@@ -84,6 +85,8 @@ export function describeSignSpeakError(error: unknown): string {
   switch (code) {
     case 'missing-key':
       return 'Sign recognition is not set up on this device (no API key).';
+    case 'not-configured':
+      return 'Configuration error: sign recognition is not set up in this version of the app. You can type your answers.';
     case 'unauthorized':
       return 'Sign recognition rejected the API key.';
     case 'quota':
@@ -303,8 +306,8 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 
 /**
  * The real recognition client. With `apiKey` it talks to Sign-Speak directly;
- * with a proxy `baseUrl` and no key it talks to your server, which must expose
- * the same /sign/... paths and add the Authorization header itself.
+ * with a proxy `baseUrl` and no key it talks to our server, which exposes the
+ * same /sign/translations paths and adds the Authorization header itself.
  */
 export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignSpeakService {
   const { model = SIGN_SPEAK_DEFAULT_MODEL, kind = 'live', readBase64 = defaultReadBase64 } = config;
@@ -337,13 +340,9 @@ export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignS
 }
 
 /**
- * Production path: route requests through your own small server so no key
- * ships in the app. The client side is complete; the server is not built yet.
- *
- * TODO(proxy): build the server. It needs to forward
- *   POST /sign/translations, GET /sign/translations/:id, POST /sign/translations/:id/cancel
- * to https://api.sign-speak.com/v1 with `Authorization: Bearer <secret key>`,
- * and should authenticate the app's users and rate-limit them.
+ * Production path: requests go to our proxy (app/api/signspeak/[...path]+api.ts),
+ * which adds the secret key on the server. `proxyUrl` ends in /api/signspeak.
+ * No key is sent from the app.
  */
 export function createProxySignSpeakClient(
   proxyUrl: string,

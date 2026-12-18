@@ -17,11 +17,11 @@ Requires Node 22.13 or later. On Node 20 the dev server crashes on start (`Promi
 
 ```bash
 npm install
-cp .env.example .env    # optional: add a Sign-Speak key (see below)
+cp .env.example .env    # optional: connect Sign-Speak (see below)
 npx expo start
 ```
 
-Then open the app in Expo Go, an iOS simulator or an Android emulator. With no key in `.env`, the app runs fully on the mock Sign-Speak services, so a whole round is playable out of the box.
+Then open the app in Expo Go, an iOS simulator or an Android emulator. With nothing set in `.env`, the app runs on the mock Sign-Speak service, so a whole round is playable out of the box.
 
 | Command | What it does |
 | - | - |
@@ -32,32 +32,96 @@ Then open the app in Expo Go, an iOS simulator or an Android emulator. With no k
 
 Notes for testing ASL input:
 
-- Simulators have no usable camera. With the mock service active, the capture screen shows a **Skip camera (mock result)** button so the recognize, review and accept flow can be tested anywhere.
+- Simulators have no usable camera. With the mock service active, the capture screen shows a **Skip camera (mock result)** button so the recognize-and-submit flow can be tested anywhere.
 - The web build cannot record video (an `expo-camera` limit), so signing falls back to typing there.
 - The mock returns a word that starts with the round letter. Every fourth result is low-confidence, to exercise that path.
 
 ## Environment
 
-| Variable | Purpose |
-| - | - |
-| `EXPO_PUBLIC_SIGN_SPEAK_API_KEY` | Sign-Speak API key. Empty means the mock services are used. |
-| `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` | Optional. Base URL of your proxy. When set, the app sends no key. |
-| `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | Optional. Recognition model. Default `iris.5.glance`. |
+| Variable | Where it lives | Purpose |
+| - | - | - |
+| `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` | App | Address of the deployed proxy, ending in `/api/signspeak`. The production path. |
+| `EXPO_PUBLIC_SIGN_SPEAK_API_KEY` | App, **development only** | Direct Sign-Speak key, used when no proxy URL is set. Ignored by production builds. |
+| `SIGN_SPEAK_API_KEY` | Server only | The key the proxy uses. Never bundled into the app. |
+| `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Recognition model. Default `iris.5.glance`. |
 
 `.env` is in `.gitignore`. Do not commit it.
 
-### The key is public
+### Why there is a proxy
 
-**`EXPO_PUBLIC_` variables are bundled into the client app.** Anyone who has the app can read them. So:
+Sign-Speak issues **secret keys only**, and a secret key must not ship inside an app. Every `EXPO_PUBLIC_` variable is bundled into the client app, where anyone who has the app can read it. So the app reaches Sign-Speak in one of these ways:
 
-- For development and the hackathon demo, use a Sign-Speak **publishable key** (`s8k_pk_...`) with a per-key quota. Sign-Speak's docs say publishable keys are for apps and secret keys (`s8k_sk_...`) must never ship in one. The app logs a warning in development if it sees a secret key.
-- For production, put the key behind a small proxy server and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL`. The client side of this path exists (`createProxySignSpeakClient` in `src/services/signSpeak.ts`); the server is not built. It needs to forward these paths to `https://api.sign-speak.com/v1` and add `Authorization: Bearer <secret key>`:
-  - `POST /sign/translations`, `GET /sign/translations/:id`, `POST /sign/translations/:id/cancel`
+| Build | Configuration | What happens |
+| - | - | - |
+| Any | `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` set | The app calls the proxy. No key is in the app. |
+| Development | No proxy URL, `EXPO_PUBLIC_SIGN_SPEAK_API_KEY` set | The app calls Sign-Speak directly and logs a warning. |
+| Development | Neither set | The mock service is used. |
+| Production | No proxy URL | Signing is refused with a configuration error; players can still type. The direct key is not read, and the bundler leaves it out of the build. |
+
+The "Use mock service" setting overrides all of these.
+
+### The proxy
+
+`app/api/signspeak/[...path]+api.ts` is an Expo Router API route. Its logic is in `src/server/signSpeakProxy.ts`.
+
+- **Key:** it reads `SIGN_SPEAK_API_KEY` from the server environment, adds it as the `Authorization` header, and never returns it.
+- **Allowlist:** it forwards only the three recognition calls the app makes, and answers 404 for anything else:
+  - `POST /sign/translations`
+  - `GET /sign/translations/{id}`
+  - `POST /sign/translations/{id}/cancel`
+- **Body size:** 25 MB at most. A clip is up to 8 seconds of 480p video with no audio, sent as base64.
+- **Rate limit, per IP address per minute:** 10 new recognitions and 300 requests in total (one recognition polls about once a second).
+- **Timeout:** 30 seconds waiting for Sign-Speak, then a 504.
+
+The rate limit is held in memory, so each server instance counts separately. It is a brake on abuse, not an exact quota. The proxy does not authenticate callers: anyone who knows the URL can use it within those limits.
+
+`web.output` is set to `"server"` in `app.json`, which API routes require.
+
+### Deploying the proxy (EAS Hosting)
+
+1. Install the CLI and sign in:
+
+   ```bash
+   npm install --global eas-cli
+   eas login
+   ```
+
+2. Store the key on Expo's servers. Use **`sensitive`** visibility: Expo's docs state that EAS Hosting can deploy only plain text and sensitive variables, and that secret-visibility variables cannot be deployed with it.
+
+   ```bash
+   eas env:create --name SIGN_SPEAK_API_KEY --value <your key> --environment production --visibility sensitive
+   ```
+
+3. Build the server bundle and deploy it. The first deploy asks you to pick a preview subdomain.
+
+   ```bash
+   npx expo export --platform web
+   eas deploy --environment production          # a preview deployment, with its own URL
+   eas deploy --environment production --prod   # promote to the production URL
+   ```
+
+4. Point the app at it. Use the production URL that `eas deploy` prints, with `/api/signspeak` on the end:
+
+   ```bash
+   # .env, and the same variable in the EAS environment used for app builds
+   EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL=https://<your-subdomain>.expo.app/api/signspeak
+   ```
+
+   Restart the dev server (`npx expo start --clear`) or rebuild the app so the new value is picked up.
+
+5. Check it. This should answer 404, which shows the route is live and the allowlist is working:
+
+   ```bash
+   curl -i https://<your-subdomain>.expo.app/api/signspeak/usage
+   ```
+
+To run the proxy locally instead, put `SIGN_SPEAK_API_KEY` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
 
 ## Architecture
 
 ```
-app/                      Expo Router routes (screens only)
+app/                      Expo Router routes: screens, plus one API route
+  api/signspeak/[...path]+api.ts   Sign-Speak proxy (server only)
   index.tsx               Home
   setup.tsx               Round Setup: letter, timer, then the round-start interstitial
   play.tsx                Play: timer with Marley docked beside it, 12 category rows
@@ -67,6 +131,7 @@ app/                      Expo Router routes (screens only)
 src/
   game/                   Pure game logic and its tests. No React, no Expo.
   services/               Sign-Speak recognition client and its mock
+  server/                 Proxy logic used by the API route, and its tests
   store/gameStore.ts      The one Zustand store: settings + current round
   components/             CategoryRow, Timer, InputModeToggle, AslCapture, EmptyState,
                           RoundStartInterstitial, Mascot/
@@ -96,7 +161,7 @@ The client was written from Sign-Speak's v1 documentation at <https://docs.sign-
 | - | - | - |
 | `signSpeak.ts` | `recognize(video): Promise<{ text, confidence? }>` | `POST /sign/translations` with the clip as base64, then `GET /sign/translations/{id}` |
 | `signSpeakMock.ts` | Mock recognizer | None |
-| `index.ts` | Chooses proxy, live or mock | None |
+| `index.ts` | Chooses proxy, direct (development only), mock, or a configuration error | None |
 
 Things Sign-Speak's docs do not specify, where the app makes its own choice. Each is marked in the code:
 
@@ -175,6 +240,7 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 
 - **Multiplayer.** Shared rounds, and a `Scorer` that cancels duplicate answers between players.
 - **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
-- **Proxy server.** Build the server described above and move the Sign-Speak key out of the app.
-- **Test against the live Sign-Speak API** with a publishable key, on real iOS and Android clips. Tune the confidence threshold and check fingerspelling.
+- **Deploy the proxy** (steps above) and set the proxy URL for production builds.
+- **Harden the proxy.** It has no caller authentication and its rate limit is per server instance. Add app attestation or user sign-in, and a shared rate-limit store.
+- **Test against the live Sign-Speak API** on real iOS and Android clips. Tune the confidence threshold and check fingerspelling.
 - **Pause abuse.** The timer is paused for as long as the signing screen is open, so a player could open it just to stop the clock. Consider pausing only while recording and recognizing, or capping the pause.
