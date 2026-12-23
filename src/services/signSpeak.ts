@@ -42,7 +42,19 @@ export interface RecognizeOptions {
   hint?: string;
   /** Aborts the request (user cancelled, screen closed, round ended). */
   signal?: AbortSignal;
+  /** Progress updates while the request runs, for showing a status to the player. */
+  onStatus?: (status: RecognitionStatus) => void;
 }
+
+/**
+ * Where a recognition request is:
+ *   preparing   reading the recorded clip
+ *   sending     uploading it
+ *   queued      accepted by Sign-Speak, waiting to start
+ *   recognizing Sign-Speak is working on it
+ *   received    a result came back
+ */
+export type RecognitionStatus = 'preparing' | 'sending' | 'queued' | 'recognizing' | 'received';
 
 export interface SignSpeakService {
   readonly kind: 'live' | 'proxy' | 'mock';
@@ -51,6 +63,7 @@ export interface SignSpeakService {
 
 export type SignSpeakErrorCode =
   | 'missing-key'
+  | 'not-configured'
   | 'unauthorized'
   | 'quota'
   | 'rate-limited'
@@ -59,6 +72,8 @@ export type SignSpeakErrorCode =
   | 'network'
   | 'timeout'
   | 'aborted'
+  | 'idle'
+  | 'camera'
   | 'no-text'
   | 'failed'
   | 'server'
@@ -68,9 +83,12 @@ export class SignSpeakError extends Error {
   readonly code: SignSpeakErrorCode;
   readonly status?: number;
   readonly requestId?: string;
+  cause?: unknown;
 
-  constructor(code: SignSpeakErrorCode, message: string, extra: { status?: number; requestId?: string } = {}) {
+  constructor(code: SignSpeakErrorCode, message: string, extra: { status?: number; requestId?: string; cause?: unknown } = {}) {
     super(message);
+    // The error this one was made from, kept for the development log.
+    if (extra.cause !== undefined) this.cause = extra.cause;
     this.name = 'SignSpeakError';
     this.code = code;
     this.status = extra.status;
@@ -84,6 +102,8 @@ export function describeSignSpeakError(error: unknown): string {
   switch (code) {
     case 'missing-key':
       return 'Sign recognition is not set up on this device (no API key).';
+    case 'not-configured':
+      return 'Configuration error: sign recognition is not set up in this version of the app. You can type your answers.';
     case 'unauthorized':
       return 'Sign recognition rejected the API key.';
     case 'quota':
@@ -102,9 +122,38 @@ export function describeSignSpeakError(error: unknown): string {
       return 'No signs were recognized in that clip.';
     case 'aborted':
       return 'Recognition was cancelled.';
+    case 'idle':
+      return 'The connection was closed because nothing was signed.';
+    case 'camera':
+      return 'The camera could not start. Check that Same-Same is allowed to use it.';
     default:
       return 'Sign recognition had a problem.';
   }
+}
+
+/**
+ * Development aid: prints an error the signing flow caught, with its name,
+ * message and stack, and the same for the error it was made from. Returns a
+ * one-line summary for showing on screen in a development build.
+ */
+export function logSignSpeakError(where: string, error: unknown, print: (...args: unknown[]) => void = console.warn): string {
+  const describe = (e: unknown) => {
+    const err = e as { name?: string; message?: string; stack?: string; code?: string } | null;
+    return {
+      line: `${err?.name ?? typeof e}${err?.code ? ` [${err.code}]` : ''}: ${err?.message ?? String(e)}`,
+      stack: err?.stack,
+    };
+  };
+  const top = describe(error);
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  const inner = cause === undefined ? undefined : describe(cause);
+  print(`[sign-speak] error in ${where}: ${top.line}`);
+  if (top.stack) print(top.stack);
+  if (inner) {
+    print(`[sign-speak] caused by: ${inner.line}`);
+    if (inner.stack) print(inner.stack);
+  }
+  return inner ? `${top.line} (caused by ${inner.line})` : top.line;
 }
 
 /**
@@ -125,6 +174,8 @@ export interface SignSpeakClientConfig {
   /** Sent as `Authorization: Bearer`. Omit when `baseUrl` is a proxy that adds the key. */
   apiKey?: string;
   baseUrl?: string;
+  /** Shared app token for our proxy, sent as X-App-Token. Not used for direct calls. */
+  appToken?: string;
   model?: string;
   /** Budget for the whole create + poll loop. */
   timeoutMs?: number;
@@ -170,7 +221,7 @@ function mimeTypeFor(clip: VideoClip): string {
   return 'video/mp4';
 }
 
-function errorFromResponse(status: number, body: ApiErrorBody | null): SignSpeakError {
+export function errorFromResponse(status: number, body: ApiErrorBody | null): SignSpeakError {
   const apiCode = body?.error?.code ?? '';
   const extra = { status, requestId: body?.request_id };
   const message = `Sign-Speak ${status}${apiCode ? ` ${apiCode}` : ''}`;
@@ -193,6 +244,7 @@ export interface RunJobParams {
   /** Builds the JSON body. Async so the caller can read a file first, inside the timeout. */
   body: () => Promise<Record<string, unknown>> | Record<string, unknown>;
   signal?: AbortSignal;
+  onStatus?: (status: RecognitionStatus) => void;
 }
 
 /**
@@ -201,10 +253,11 @@ export interface RunJobParams {
  */
 export async function runSignSpeakJob<T extends SignSpeakJob>(
   config: SignSpeakClientConfig,
-  { path, body, signal }: RunJobParams,
+  { path, body, signal, onStatus }: RunJobParams,
 ): Promise<T> {
   const {
     apiKey,
+    appToken,
     baseUrl = SIGN_SPEAK_BASE_URL,
     timeoutMs = 45_000,
     pollIntervalMs = 1_000,
@@ -230,6 +283,7 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (appToken && kind === 'proxy') headers['X-App-Token'] = appToken;
 
   const abortError = () =>
     timedOut
@@ -257,11 +311,17 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 
   let jobId: string | undefined;
   try {
+    const report = (status: SignSpeakJob['status']) =>
+      onStatus?.(status === 'queued' ? 'queued' : status === 'in_progress' ? 'recognizing' : 'received');
+
+    onStatus?.('preparing');
     const payload = await body();
     if (controller.signal.aborted) throw abortError();
 
+    onStatus?.('sending');
     let job = await call(`${base}${path}`, { method: 'POST', body: JSON.stringify(payload) });
     jobId = job.id;
+    report(job.status);
 
     let transientFailures = 0;
     while (!TERMINAL.has(job.status)) {
@@ -270,6 +330,7 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
       try {
         job = await call(`${base}${path}/${encodeURIComponent(job.id)}`, { method: 'GET' });
         transientFailures = 0;
+        report(job.status);
       } catch (error) {
         // Docs: retry 429 rate_limited, 500 and 503 with backoff. Also ride out a dropped poll.
         const retryable =
@@ -303,8 +364,8 @@ export async function runSignSpeakJob<T extends SignSpeakJob>(
 
 /**
  * The real recognition client. With `apiKey` it talks to Sign-Speak directly;
- * with a proxy `baseUrl` and no key it talks to your server, which must expose
- * the same /sign/... paths and add the Authorization header itself.
+ * with a proxy `baseUrl` and no key it talks to our server, which exposes the
+ * same /sign/translations paths and adds the Authorization header itself.
  */
 export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignSpeakService {
   const { model = SIGN_SPEAK_DEFAULT_MODEL, kind = 'live', readBase64 = defaultReadBase64 } = config;
@@ -315,6 +376,7 @@ export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignS
       const job = await runSignSpeakJob<TranslationJob>(config, {
         path: '/sign/translations',
         signal: options.signal,
+        onStatus: options.onStatus,
         body: async () => {
           let data: string;
           try {
@@ -337,13 +399,9 @@ export function createSignSpeakClient(config: SignSpeakClientConfig = {}): SignS
 }
 
 /**
- * Production path: route requests through your own small server so no key
- * ships in the app. The client side is complete; the server is not built yet.
- *
- * TODO(proxy): build the server. It needs to forward
- *   POST /sign/translations, GET /sign/translations/:id, POST /sign/translations/:id/cancel
- * to https://api.sign-speak.com/v1 with `Authorization: Bearer <secret key>`,
- * and should authenticate the app's users and rate-limit them.
+ * Production path: requests go to our proxy (app/api/signspeak/[...path]+api.ts),
+ * which adds the secret key on the server. `proxyUrl` ends in /api/signspeak.
+ * No Sign-Speak key is sent from the app, only the shared app token.
  */
 export function createProxySignSpeakClient(
   proxyUrl: string,

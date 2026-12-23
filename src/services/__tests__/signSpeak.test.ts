@@ -5,6 +5,7 @@ import {
   describeSignSpeakError,
   isLowConfidence,
 } from '../signSpeak';
+import { chooseSignSpeakMode, getSignSpeakService } from '../index';
 import { createMockSignSpeak } from '../signSpeakMock';
 
 type Reply = { status: number; body: unknown } | Error;
@@ -32,14 +33,14 @@ describe('Sign-Speak client', () => {
       job('in_progress'),
       job('completed', { text: ' Banana ', confidence: 0.83 }),
     ]);
-    const client = createSignSpeakClient({ ...base, apiKey: 's8k_pk_test', fetchImpl });
+    const client = createSignSpeakClient({ ...base, apiKey: 's8k_sk_test', fetchImpl });
 
     const result = await client.recognize({ uri: 'file:///clip.mov' }, { hint: 'Fruit' });
 
     expect(result).toEqual({ text: 'Banana', confidence: 0.83 });
     expect(calls[0].url).toBe('https://api.sign-speak.com/v1/sign/translations');
     expect(calls[0].init.method).toBe('POST');
-    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer s8k_pk_test');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer s8k_sk_test');
     expect(JSON.parse(calls[0].init.body as string)).toEqual({
       model: 'iris.5.glance',
       input: { data: 'QUJD', mime_type: 'video/quicktime' },
@@ -47,6 +48,13 @@ describe('Sign-Speak client', () => {
     });
     expect(calls[1].url).toBe('https://api.sign-speak.com/v1/sign/translations/slrtx_1');
     expect(calls[1].init.method).toBe('GET');
+  });
+
+  it('reports status as the request moves along', async () => {
+    const { fetchImpl } = scriptedFetch([job('queued'), job('in_progress'), job('completed', { text: 'Bear' })]);
+    const seen: string[] = [];
+    await createSignSpeakClient({ ...base, apiKey: 'k', fetchImpl }).recognize({ uri: 'a.mp4' }, { onStatus: (s) => seen.push(s) });
+    expect(seen).toEqual(['preparing', 'sending', 'queued', 'recognizing', 'received']);
   });
 
   it('leaves confidence undefined when the API returns null', async () => {
@@ -125,11 +133,19 @@ describe('Sign-Speak client', () => {
 
   it('sends no key through the proxy', async () => {
     const { fetchImpl, calls } = scriptedFetch([job('completed', { text: 'Bus' })]);
-    const client = createProxySignSpeakClient('https://proxy.example/api/', { ...base, fetchImpl });
+    const client = createProxySignSpeakClient('https://proxy.example/api/', { ...base, fetchImpl, appToken: 'tok' });
     expect(client.kind).toBe('proxy');
     await client.recognize({ uri: 'a.mp4' });
     expect(calls[0].url).toBe('https://proxy.example/api/sign/translations');
-    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers['X-App-Token']).toBe('tok');
+  });
+
+  it('does not send the app token on direct calls to Sign-Speak', async () => {
+    const { fetchImpl, calls } = scriptedFetch([job('completed', { text: 'Bus' })]);
+    await createSignSpeakClient({ ...base, apiKey: 'k', appToken: 'tok', fetchImpl }).recognize({ uri: 'a.mp4' });
+    expect((calls[0].init.headers as Record<string, string>)['X-App-Token']).toBeUndefined();
   });
 });
 
@@ -161,5 +177,33 @@ describe('mock service', () => {
     const pending = createMockSignSpeak({ delayMs: 1000 }).recognize({ uri: 'x' }, { signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ code: 'aborted' });
+  });
+});
+
+describe('choosing how to reach Sign-Speak', () => {
+  const proxyUrl = 'https://example.expo.app/api/signspeak';
+
+  it('uses the proxy whenever one is configured', () => {
+    expect(chooseSignSpeakMode({ proxyUrl, apiKey: 'k', isDev: true, useMock: false })).toBe('proxy');
+    expect(chooseSignSpeakMode({ proxyUrl, isDev: false, useMock: false })).toBe('proxy');
+  });
+
+  it('allows the direct key in development only', () => {
+    expect(chooseSignSpeakMode({ apiKey: 'k', isDev: true, useMock: false })).toBe('direct');
+    expect(chooseSignSpeakMode({ apiKey: 'k', isDev: false, useMock: false })).toBe('unconfigured');
+  });
+
+  it('falls back to the mock in development and to an error in production', () => {
+    expect(chooseSignSpeakMode({ isDev: true, useMock: false })).toBe('mock');
+    expect(chooseSignSpeakMode({ isDev: false, useMock: false })).toBe('unconfigured');
+  });
+
+  it('honours the mock setting first', () => {
+    expect(chooseSignSpeakMode({ proxyUrl, apiKey: 'k', isDev: false, useMock: true })).toBe('mock');
+  });
+
+  it('describes the configuration error for players', () => {
+    expect(describeSignSpeakError(new SignSpeakError('not-configured', 'x'))).toMatch(/configuration error/i);
+    expect(getSignSpeakService({ useMock: true }).kind).toBe('mock');
   });
 });
