@@ -13,7 +13,8 @@
       "bundleIdentifier": "com.t3hg33k.same-same",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.t3hg33k.samesame",
@@ -68,7 +69,10 @@
           "resizeMode": "contain",
           "backgroundColor": "#AEA598"
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-apple-authentication"
     ],
     "extra": {
       "router": {

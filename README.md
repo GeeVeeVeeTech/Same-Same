@@ -58,6 +58,10 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Model for clip upload only. Default `iris.5.glance`. |
 | `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` | App | Optional. Set to `1` to use clip upload instead of realtime sessions (the fallback). |
 | `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. `*` stands for the start of a host name (`https://*.on.expo.app` allows Expo tunnel addresses); use a wildcard on a development deployment only. On EAS Hosting, setting it at all opens the proxy to every web origin (see below), so leave it unset in production. |
+| `EXPO_PUBLIC_SUPABASE_URL` | App | Optional. Supabase project address. With it or the key unset, the game runs signed out. |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | App | Optional. Supabase publishable key (public). `EXPO_PUBLIC_SUPABASE_ANON_KEY` is read as a fallback. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by `/api/account/delete`. Never bundled into the app. |
+| `EXPO_PUBLIC_API_BASE_URL` | App | Optional. Server that hosts the API routes, when it is not the Sign-Speak proxy's. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -164,6 +168,69 @@ The three clip-upload routes above stay until realtime has been proven on device
    ```
 
 To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKEN` and the matching `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
+
+## Accounts (Supabase)
+
+Signing in is optional. The game plays the same signed out. An account is for the leaderboard, hints and saved progress, and screens for those show a sign-in prompt (`SignInPrompt`) when nobody is signed in.
+
+### How it works
+
+- **Providers:** Sign in with Apple and Google, through Supabase Auth.
+  - **Apple on iOS:** the system sheet (`expo-apple-authentication`), then `signInWithIdToken`. No browser.
+  - **Google everywhere, Apple on Android and web:** OAuth in a browser. Phones use an in-app browser session that returns to `same-same://auth/callback`. Web uses a full-page redirect that returns to `/account`.
+- **Session:** kept in the keychain / keystore on phones (`expo-secure-store`, split into parts because some iOS releases refuse values over about 2048 bytes) and in `localStorage` on web.
+- **Profile:** `public.profiles`, one row per user: `id` (the auth user id), `display_name`, `created_at`, `onboarding_completed_at`, `hint_balance`. A database trigger creates the row when the user is created.
+- **Row level security:** a user can read their own row and change `display_name` and `onboarding_completed_at` on it. `hint_balance` has no client UPDATE right; only the server (service role) changes it. Clients cannot insert or delete rows.
+- **Account deletion:** `POST /api/account/delete` (an Expo API route). The app sends its session token, Supabase Auth says whose it is, and that user is deleted with the service role key. Apple requires in-app deletion for apps that create accounts.
+
+Code: `src/auth/` (provider, sign-in flows, storage), `src/services/supabase.ts` (client), `app/account.tsx` (screen), `src/server/accountDelete.ts` (deletion), `supabase/migrations/` (SQL).
+
+### Setup
+
+1. **Apply the migration.** With the Supabase CLI:
+
+   ```bash
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push
+   ```
+
+   Or paste `supabase/migrations/20261223000100_profiles.sql` into the SQL editor in the Supabase dashboard and run it.
+
+2. **Set the app variables** in `.env` (and in the EAS environments used for builds):
+
+   ```bash
+   EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key from Project Settings, API Keys>
+   ```
+
+   Both are public by design.
+
+3. **Set the server key** in each EAS environment the API routes are deployed from. It is a secret: never put it in `.env` files you share, and never give it an `EXPO_PUBLIC_` name.
+
+   ```bash
+   npx eas-cli env:set --name SUPABASE_SERVICE_ROLE_KEY --environment production --environment development --visibility sensitive
+   ```
+
+   Then export and redeploy, because variables are captured at deploy time.
+
+4. **Redirect URLs.** In Supabase, Authentication, URL Configuration, add:
+
+   - `same-same://auth/callback` (phones)
+   - `https://<your-subdomain>.expo.app/account` (hosted web)
+   - `http://localhost:8081/account` (web development)
+
+   Set the Site URL to the hosted web address.
+
+5. **Apple.**
+   - In the Apple Developer portal, turn on the Sign in with Apple capability for the app ID (`com.t3hg33k.same-same`). `app.json` already sets `ios.usesAppleSignIn`.
+   - In Supabase, Authentication, Providers, Apple: enable it and add the bundle ID `com.t3hg33k.same-same` to Client IDs. That is all the iOS app needs.
+   - For Apple on Android and web (the browser flow): create a Services ID and a sign-in key in the Apple Developer portal, add `https://<project-ref>.supabase.co/auth/v1/callback` as its return URL, and enter the Services ID (listed first in Client IDs) and the generated secret in the Apple provider. Apple's secret expires every six months.
+
+6. **Google.**
+   - In Google Cloud, create an OAuth client of type Web application with the authorised redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`.
+   - In Supabase, Authentication, Providers, Google: enable it and enter that client's ID and secret.
+
+7. **Rebuild the development builds.** `expo-secure-store`, `expo-apple-authentication`, `expo-web-browser` and `expo-crypto` are native code, and Sign in with Apple is an entitlement, so builds made before this change cannot sign in.
 
 ## Architecture
 

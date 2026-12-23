@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { useAuth } from '@/auth';
 import { Button } from '@/components/Button';
 import { Mascot, MascotWatermark } from '@/components/Mascot';
 import { Body, Screen } from '@/components/Screen';
@@ -14,6 +15,7 @@ export default function HomeScreen() {
   const timerSeconds = useGameStore((s) => s.settings.timerSeconds);
   const categoryCount = useGameStore((s) => s.settings.categoryCount);
   const prepareRound = useGameStore((s) => s.prepareRound);
+  const auth = useAuth();
 
   return (
     <Screen>
@@ -31,6 +33,13 @@ export default function HomeScreen() {
           router.push('/setup');
         }}
       />
+      {auth.status !== 'unconfigured' ? (
+        <Button
+          label={auth.status === 'signed-in' ? (auth.profile ? `Account: ${auth.profile.displayName}` : 'Account') : 'Sign in'}
+          variant="secondary"
+          onPress={() => router.push('/account')}
+        />
+      ) : null}
       <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
       <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
       <MascotWatermark />

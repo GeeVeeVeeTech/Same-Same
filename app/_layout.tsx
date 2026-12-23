@@ -1,12 +1,13 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { AuthProvider } from '@/auth';
 import { useTheme } from '@/theme';
 
 export default function RootLayout() {
   const { colors, dark } = useTheme();
   return (
-    <>
+    <AuthProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
@@ -21,7 +22,9 @@ export default function RootLayout() {
         <Stack.Screen name="results" options={{ title: 'Results', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="about" options={{ title: 'About' }} />
+        <Stack.Screen name="account" options={{ title: 'Account' }} />
+        <Stack.Screen name="auth/callback" options={{ title: 'Signing in' }} />
       </Stack>
-    </>
+    </AuthProvider>
   );
 }
