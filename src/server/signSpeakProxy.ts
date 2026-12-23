@@ -211,6 +211,31 @@ function originAllowed(origin: string, allowedOrigins: readonly string[]): boole
 }
 
 /**
+ * True when the host has replaced the caller's origin with the proxy's own.
+ * EAS Hosting does this: a page on another site arrives with Origin set to the
+ * address it called and `Sec-Fetch-Site: cross-site`. A browser never sends
+ * that pair itself, since a cross-site page has a different origin.
+ */
+function callerOriginHidden(request: Request, origin: string): boolean {
+  if (origin === '' || request.headers.get('sec-fetch-site') !== 'cross-site') return false;
+  const own = new Set<string>();
+  try {
+    own.add(new URL(request.url).host);
+  } catch {
+    // No usable URL: fall back to the host headers.
+  }
+  for (const name of ['host', 'x-forwarded-host']) {
+    const value = request.headers.get(name)?.trim().toLowerCase();
+    if (value) own.add(value);
+  }
+  try {
+    return own.has(new URL(origin).host);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Lets a web page on another origin call a route (CORS).
  *
  * A browser only needs this when the page and the proxy are on different
@@ -218,6 +243,13 @@ function originAllowed(origin: string, allowedOrigins: readonly string[]): boole
  * hosted somewhere other than the proxy. The same origin and the native apps
  * never need it. Allowed: localhost on any port, plus `allowedOrigins`
  * (from parseAllowedOrigins).
+ *
+ * EAS Hosting hides the caller's origin: it replaces the Origin header with the
+ * proxy's own address and marks the request `Sec-Fetch-Site: cross-site`. There
+ * the list cannot be checked entry by entry, so it works as a switch: a
+ * deployment with any allowed origin configured answers every other origin
+ * (`Access-Control-Allow-Origin: *`), and one with none refuses them all,
+ * localhost included.
  *
  * This is not access control. The app token is; anything that is not a browser
  * ignores CORS. A preflight (OPTIONS) is answered here and never reaches `handle`.
@@ -228,13 +260,17 @@ export function withCors(
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     const origin = request.headers.get('origin') ?? '';
-    const allowed = origin !== '' && (LOCAL_ORIGIN.test(origin) || originAllowed(origin, allowedOrigins));
+    const hidden = callerOriginHidden(request, origin);
+    const allowed = hidden
+      ? allowedOrigins.length > 0
+      : origin !== '' && (LOCAL_ORIGIN.test(origin) || originAllowed(origin, allowedOrigins));
+    const allowOrigin = hidden ? '*' : origin;
     if (request.method === 'OPTIONS') {
       if (!allowed) return json(403, 'origin_not_allowed', 'This origin may not call the proxy.');
       return new Response(null, {
         status: 204,
         headers: {
-          'Access-Control-Allow-Origin': origin,
+          'Access-Control-Allow-Origin': allowOrigin,
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': `Content-Type, ${APP_TOKEN_HEADER}`,
           'Access-Control-Max-Age': '600',
@@ -245,7 +281,7 @@ export function withCors(
     const response = await handle(request);
     if (!allowed) return response;
     const headers = new Headers(response.headers);
-    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Allow-Origin', allowOrigin);
     headers.set('Access-Control-Expose-Headers', 'Retry-After, request-id');
     headers.set('Vary', 'Origin');
     return new Response(response.body, { status: response.status, headers });

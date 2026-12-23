@@ -199,6 +199,39 @@ describe('cross-origin access (web app on another origin)', () => {
     for (const origin of no) expect((await handle(preflight(origin))).status).toBe(403);
   });
 
+  describe('on EAS Hosting, which replaces Origin with the proxy address', () => {
+    const hosted = (method: string) =>
+      new Request(URL, {
+        method,
+        headers: { Origin: 'https://app.example', 'Sec-Fetch-Site': 'cross-site', 'X-App-Token': TOKEN },
+      });
+
+    it('answers every other origin when any allowed origin is configured', async () => {
+      const { handle, calls } = cors('https://*.on.expo.app');
+      const response = await handle(hosted('OPTIONS'));
+      expect(response.status).toBe(204);
+      expect(response.headers.get('access-control-allow-origin')).toBe('*');
+      expect(calls).toHaveLength(0);
+      const minted = await handle(hosted('POST'));
+      expect(minted.status).toBe(200);
+      expect(minted.headers.get('access-control-allow-origin')).toBe('*');
+    });
+
+    it('refuses other origins when none is configured', async () => {
+      const { handle } = cors();
+      const response = await handle(hosted('OPTIONS'));
+      expect(response.status).toBe(403);
+      const minted = await handle(hosted('POST'));
+      expect(minted.headers.get('access-control-allow-origin')).toBeNull();
+    });
+
+    it('still checks the list when the caller origin is visible', async () => {
+      const { handle } = cors('https://*.on.expo.app');
+      const request = new Request(URL, { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' } });
+      expect((await handle(request)).status).toBe(403);
+    });
+  });
+
   it('ignores entries that would allow every origin', () => {
     expect(parseAllowedOrigins('*, https://*, *.example.com, https://ok.example, https://*.dev.example/')).toEqual([
       'https://ok.example',

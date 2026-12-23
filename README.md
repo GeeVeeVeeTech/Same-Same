@@ -57,7 +57,7 @@ Notes for testing ASL input:
 | `SIGN_SPEAK_APP_TOKEN` | Server only | The app token the proxy requires. |
 | `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Model for clip upload only. Default `iris.5.glance`. |
 | `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` | App | Optional. Set to `1` to use clip upload instead of realtime sessions (the fallback). |
-| `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. `*` stands for the start of a host name (`https://*.on.expo.app` allows Expo tunnel addresses); use a wildcard on a development deployment only. |
+| `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. `*` stands for the start of a host name (`https://*.on.expo.app` allows Expo tunnel addresses); use a wildcard on a development deployment only. On EAS Hosting, setting it at all opens the proxy to every web origin (see below), so leave it unset in production. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -95,6 +95,8 @@ The rate limit is held in memory, so each server instance counts separately. It 
 **The app token is not real security.** The app sends `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN`, which is bundled into the app like every `EXPO_PUBLIC_` value, so anyone who takes the app apart can read it. It stops drive-by use of the proxy URL and nothing more. The proper fix is per-user sign-in, or device attestation (App Attest on iOS, Play Integrity on Android).
 
 - **Other web origins (CORS):** a browser page on a different origin from the proxy (the web app on `localhost` calling a deployed proxy, or a web app hosted elsewhere) needs the proxy's permission. `localhost` on any port is always allowed; add others with `SIGN_SPEAK_ALLOWED_ORIGINS`. To use the web app through the Expo tunnel, set `SIGN_SPEAK_ALLOWED_ORIGINS=https://*.on.expo.app` on a development deployment of the proxy and leave it unset in production. A bare `*` is ignored, so the variable cannot open the proxy to every origin. The same origin and the native apps do not need this. It is not access control: the app token is.
+
+  **On EAS Hosting the list works as a switch.** EAS replaces the `Origin` header with the proxy's own address before the route sees it, so the proxy cannot tell which site is calling. A deployment with `SIGN_SPEAK_ALLOWED_ORIGINS` set therefore answers every other origin (`Access-Control-Allow-Origin: *`), and one without it refuses them all, `localhost` included. Entry-by-entry checking and the always-allowed `localhost` apply only where the caller's origin reaches the route.
 
 `web.output` is set to `"server"` in `app.json`, which API routes require. Pages are rendered on the server first, where the device's colour scheme is unknown, so `useTheme` renders the light theme until the page has hydrated in the browser and then switches. A device in dark mode shows light for one frame on a full page load.
 
