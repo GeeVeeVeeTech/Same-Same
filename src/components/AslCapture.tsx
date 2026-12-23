@@ -29,6 +29,8 @@ export interface AslCaptureProps {
   /** Mints client secrets for realtime sessions. Null selects clip upload. */
   realtimeMint?: MintClientSecret | null;
   remainingSeconds: number;
+  /** No round clock (the practice round in Learn mode): the timer is not shown. */
+  untimed?: boolean;
   /**
    * Recognition returned an answer that passed the confidence floor, normalization and
    * the round letter. It is submitted straight away.
@@ -91,7 +93,7 @@ export function AslCapture(props: AslCaptureProps) {
 }
 
 function AslCaptureBody({
-  categoryText, letter, service, remainingSeconds, onAccept, onUseKeyboard, onClose,
+  categoryText, letter, service, remainingSeconds, untimed, onAccept, onUseKeyboard, onClose,
   onRecognizingChange, onRecognitionOutcome,
 }: AslCaptureProps) {
   const { colors, stroke } = useTheme();
@@ -217,7 +219,7 @@ function AslCaptureBody({
               size={56}
               animated
             />
-            <Timer remainingSeconds={remainingSeconds} compact paused />
+            {untimed ? null : <Timer remainingSeconds={remainingSeconds} compact paused />}
           </View>
 
           <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.text }]}>

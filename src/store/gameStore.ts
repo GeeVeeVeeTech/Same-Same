@@ -42,6 +42,8 @@ export type FinishReason = 'time-up' | 'player';
 
 interface GameState {
   settings: Settings;
+  /** When Learn mode was finished or skipped on this device. Null until then. Not a setting: Reset keeps it. */
+  learnCompletedAt: string | null;
   status: RoundStatus;
   round: Round | null;
   answers: AnswerSheet;
@@ -58,6 +60,7 @@ interface GameState {
   updateSettings: (patch: Partial<Settings>) => void;
   toggleLetter: (letter: string) => void;
   resetSettings: () => void;
+  setLearnCompleted: (at: string) => void;
 
   /** Deals a new round. `bank` is injectable for tests. */
   prepareRound: (bank?: readonly Category[]) => void;
@@ -92,6 +95,7 @@ export const useGameStore = create<GameState>()(
   persist(
     (set, get) => ({
       settings: DEFAULT_SETTINGS,
+      learnCompletedAt: null,
       ...CLEARED,
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
@@ -100,6 +104,7 @@ export const useGameStore = create<GameState>()(
           settings: { ...s.settings, excludedLetters: toggleExcludedLetter(s.settings.excludedLetters, letter) },
         })),
       resetSettings: () => set({ settings: DEFAULT_SETTINGS }),
+      setLearnCompleted: (at) => set((s) => (s.learnCompletedAt === null ? { learnCompletedAt: at } : {})),
 
       prepareRound: (bank = CATEGORY_BANK) =>
         set((s) => {
@@ -156,11 +161,12 @@ export const useGameStore = create<GameState>()(
     {
       name: 'same-same/settings/v1',
       storage: createJSONStorage(() => AsyncStorage),
-      // Only settings survive a restart; a round in progress does not.
-      partialize: (s) => ({ settings: s.settings }),
+      // Settings and the Learn mode mark survive a restart; a round in progress does not.
+      partialize: (s) => ({ settings: s.settings, learnCompletedAt: s.learnCompletedAt }),
       merge: (persisted, current) => ({
         ...current,
         settings: { ...DEFAULT_SETTINGS, ...((persisted as Partial<GameState> | undefined)?.settings ?? {}) },
+        learnCompletedAt: (persisted as Partial<GameState> | undefined)?.learnCompletedAt ?? null,
       }),
     },
   ),

@@ -101,3 +101,19 @@ describe('game store', () => {
     expect(state().endsAt).toBe(250_000);
   });
 });
+
+describe('Learn mode mark', () => {
+  it('is set once, survives a settings reset and is saved with the settings', () => {
+    useGameStore.setState({ learnCompletedAt: null });
+    state().setLearnCompleted('2026-12-01T10:00:00.000Z');
+    state().setLearnCompleted('2026-12-20T10:00:00.000Z');
+    expect(state().learnCompletedAt).toBe('2026-12-01T10:00:00.000Z');
+
+    state().resetSettings();
+    expect(state().learnCompletedAt).toBe('2026-12-01T10:00:00.000Z');
+
+    const saved = useGameStore.persist.getOptions().partialize?.(state()) as { learnCompletedAt?: string | null };
+    expect(saved.learnCompletedAt).toBe('2026-12-01T10:00:00.000Z');
+    useGameStore.setState({ learnCompletedAt: null });
+  });
+});

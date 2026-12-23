@@ -69,7 +69,7 @@ const MAX_SIGNING_SECONDS = DEFAULT_REALTIME_TIMEOUTS.maxSigningMs / 1000;
  * background, and when it is connected with nothing being signed.
  */
 export function AslRealtimeBody({
-  mint, categoryText, letter, remainingSeconds, onAccept, onUseKeyboard, onClose,
+  mint, categoryText, letter, remainingSeconds, untimed, onAccept, onUseKeyboard, onClose,
   onRecognizingChange, onRecognitionOutcome,
 }: AslCaptureProps & { mint: MintClientSecret }) {
   const { colors, stroke } = useTheme();
@@ -257,7 +257,7 @@ export function AslRealtimeBody({
             size={56}
             animated
           />
-          <Timer remainingSeconds={remainingSeconds} compact paused />
+          {untimed ? null : <Timer remainingSeconds={remainingSeconds} compact paused />}
         </View>
 
         {instruction ? (

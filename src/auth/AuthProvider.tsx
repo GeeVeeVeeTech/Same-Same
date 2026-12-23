@@ -35,8 +35,8 @@ export interface AuthValue {
   signOut: () => Promise<void>;
   /** Returns an error message, or null when saved. */
   updateDisplayName: (name: string) => Promise<string | null>;
-  /** Marks Learn mode finished or skipped. Returns an error message, or null. */
-  completeOnboarding: () => Promise<string | null>;
+  /** Marks Learn mode finished or skipped, now or at the given time. Returns an error message, or null. */
+  completeOnboarding: (at?: string) => Promise<string | null>;
   /** Deletes the account on the server, then signs out. Returns an error message, or null. */
   deleteAccount: () => Promise<string | null>;
   refreshProfile: () => Promise<void>;
@@ -150,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!clean) return 'Enter a name.';
         return updateOwnRow({ display_name: clean });
       },
-      completeOnboarding: () => updateOwnRow({ onboarding_completed_at: new Date().toISOString() }),
+      completeOnboarding: (at) => updateOwnRow({ onboarding_completed_at: at ?? new Date().toISOString() }),
       deleteAccount: async () => {
         if (!supabase || !session) return 'Sign in first.';
         if (API_BASE === null) return 'This build has no server address, so the account cannot be deleted from here.';

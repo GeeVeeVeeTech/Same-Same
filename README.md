@@ -169,6 +169,17 @@ The three clip-upload routes above stay until realtime has been proven on device
 
 To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKEN` and the matching `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
 
+## Learn to play (first-run onboarding)
+
+Three pages (how to play, signing to the camera, fingerspelling and signs), a practice round with three categories and no timer, and a closing page. The screen is `app/learn.tsx`, the words are in `src/learn/content.ts` and the pictures are in `assets/learn/` (placeholders drawn by `scripts/make-learn-placeholders.py`; see `assets/learn/README.md` to replace them).
+
+When it shows (`src/learn/gating.ts`):
+
+- **New account:** shown while `profiles.onboarding_completed_at` is null.
+- **Returning player on a new install:** not shown. The mark is on the profile, and it is copied to the device after sign-in.
+- **Signed out:** offered once on first launch. That is remembered on the device, and copied to the profile on the next sign-in, so making an account later does not show it again.
+- **Finish or Skip** both mark it done. It can be opened again at any time from Settings; a replay changes nothing.
+
 ## Accounts (Supabase)
 
 Signing in is optional. The game plays the same signed out. An account is for the leaderboard, hints and saved progress, and screens for those show a sign-in prompt (`SignInPrompt`) when nobody is signed in.
