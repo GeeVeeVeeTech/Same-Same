@@ -9,7 +9,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { apiBaseFrom } from '@/services/apiBase';
+import { API_BASE } from '@/services/api';
 import { supabase } from '@/services/supabase';
 
 import { PROFILE_COLUMNS, cleanDisplayName, toProfile, type Profile, type ProfileRow } from './profile';
@@ -45,12 +45,6 @@ export interface AuthValue {
 const NOT_CONFIGURED = 'Sign-in is not set up in this build.';
 
 const AuthContext = createContext<AuthValue | null>(null);
-
-const API_BASE = apiBaseFrom(
-  process.env.EXPO_PUBLIC_API_BASE_URL,
-  process.env.EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL,
-  Platform.OS === 'web',
-);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);

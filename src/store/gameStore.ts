@@ -19,6 +19,7 @@ import {
   type RoundConfig,
   type Scorer,
 } from '@/game';
+import type { DailyOutcome } from '@/services/daily';
 
 export interface Settings extends RoundConfig {
   defaultInputMode: InputMode;
@@ -39,6 +40,14 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type RoundStatus = 'idle' | 'setup' | 'playing' | 'finished';
 export type FinishReason = 'time-up' | 'player';
+/** `daily`: the Daily Letter, where everyone gets the same letter and categories. */
+export type GameMode = 'classic' | 'daily';
+
+/** Where sending a finished Daily Letter round to the server stands. Null: not sent. */
+export type DailySubmission =
+  | { state: 'sending' }
+  | { state: 'done'; outcome: DailyOutcome }
+  | { state: 'failed'; code: string; message: string };
 
 interface GameState {
   settings: Settings;
@@ -56,6 +65,11 @@ interface GameState {
   result: PlayerScore | null;
   /** Why a round could not be dealt (e.g. the category bank is too small). */
   roundError: string | null;
+  mode: GameMode;
+  /** Daily Letter only: the UTC date being played, and whether this play counts (one scored play a day). */
+  dailyDate: string | null;
+  dailyScored: boolean;
+  dailySubmission: DailySubmission | null;
 
   updateSettings: (patch: Partial<Settings>) => void;
   toggleLetter: (letter: string) => void;
@@ -67,6 +81,9 @@ interface GameState {
   rerollLetter: () => void;
   rerollCategories: () => void;
   startRound: (now?: number) => void;
+  /** Starts the Daily Letter round at once: no setup step, nothing to re-roll. */
+  startDaily: (round: Round, date: string, scored: boolean, now?: number) => void;
+  setDailySubmission: (submission: DailySubmission | null) => void;
   setAnswer: (categoryId: string, text: string) => void;
   setInputMode: (categoryId: string, mode: InputMode) => void;
   /** Stops the clock, e.g. while the player signs an answer. */
@@ -89,6 +106,10 @@ const CLEARED = {
   finishReason: null,
   result: null,
   roundError: null,
+  mode: 'classic' as GameMode,
+  dailyDate: null,
+  dailyScored: false,
+  dailySubmission: null as DailySubmission | null,
 };
 
 export const useGameStore = create<GameState>()(
@@ -135,6 +156,18 @@ export const useGameStore = create<GameState>()(
           result: null,
         });
       },
+      startDaily: (round, date, scored, now = Date.now()) =>
+        set((s) => ({
+          ...CLEARED,
+          mode: 'daily',
+          dailyDate: date,
+          dailyScored: scored,
+          round,
+          status: 'playing',
+          inputModes: Object.fromEntries(round.categories.map((c) => [c.id, s.settings.defaultInputMode])),
+          endsAt: now + round.timerSeconds * 1000,
+        })),
+      setDailySubmission: (dailySubmission) => set((s) => (s.mode === 'daily' ? { dailySubmission } : {})),
       setAnswer: (categoryId, text) =>
         set((s) => (s.status === 'playing' ? { answers: { ...s.answers, [categoryId]: text } } : {})),
       setInputMode: (categoryId, mode) =>

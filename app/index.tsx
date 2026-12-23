@@ -45,6 +45,7 @@ export default function HomeScreen() {
           router.push('/setup');
         }}
       />
+      <Button label="Daily Letter" variant="secondary" hint="One letter a day, the same for everyone" onPress={() => router.push('/daily')} />
       {auth.status !== 'unconfigured' ? (
         <Button
           label={auth.status === 'signed-in' ? (auth.profile ? `Account: ${auth.profile.displayName}` : 'Account') : 'Sign in'}

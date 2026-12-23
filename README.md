@@ -251,6 +251,65 @@ Code: `src/auth/` (provider, sign-in flows, storage), `src/services/supabase.ts`
 
 7. **Rebuild the development builds.** `expo-secure-store`, `expo-apple-authentication`, `expo-web-browser` and `expo-crypto` are native code, and Sign in with Apple is an entitlement, so builds made before this change cannot sign in.
 
+## Daily Letter
+
+One letter and one set of 12 categories a day, the same for every player, with 3:00 on the clock. The day is the UTC day. Anyone can play; a signed-in player's first play of the day is scored and goes on the leaderboard. Later plays, and plays without an account, are unscored.
+
+### Scoring
+
+- An answer counts if it starts with the day's letter (the same rule as a normal round).
+- **Rarity:** an answer is worth `max(1, round(3 × (1 − share)))` points, where `share` is the fraction of the day's players who gave the same answer for that category. Answers are compared without case, accents, punctuation or a leading "a / an / the".
+- **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. (The app does not report first tries yet, so the multiplier stays at ×1 until the sign streak phase.)
+- **Provisional, then final:** the score shown after a round is provisional, because rarity depends on who else plays. When the day ends, every score is worked out again against everyone who played, and `final_score` and `rank` are stored. Equal scores share a rank (1, 1, 3).
+
+### Nothing is scored on the phone
+
+The app sends only the date and the answers (`POST /api/daily/submit`). The server works out the day's letter and categories itself from the date, checks the answers, scores them against the other players' stored answers, and writes the row with the service role key. Clients have no write access to `daily_scores` (row level security: read your own rows only). One row per player per day is enforced by a unique constraint, so a second submit is refused with `already_played`.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/daily/submit` | signed-in player | Stores the answers, returns the provisional score, rank and per-answer points. |
+| `GET /api/daily/leaderboard?day=today\|yesterday` | signed-in player | Top 50 and the caller's own rank. Today is provisional; yesterday is final. |
+| `POST /api/daily/finalize` | day-end job (`x-cron-secret`) | Recomputes a finished day and stores final scores and ranks. Safe to repeat. |
+
+A day takes entries until 00:10 UTC the next day, so a round started just before midnight still counts. If the day-end job has not run, the first request for yesterday's leaderboard finalizes it.
+
+Code: `src/game/{daily,dailyScoring,rarity,streak}.ts` (rules, shared by app and server), `src/server/daily*.ts` (routes), `app/daily.tsx`, `app/leaderboard.tsx`, `app/results.tsx`, `supabase/functions/finalize-daily/` (day-end job).
+
+The day's round is dealt from `src/data` on both sides, so **the app and the server must ship the same category bank**. Redeploy the server whenever the bank changes, or players on a new app build will have answers dropped for categories the server does not know.
+
+### Setup
+
+1. **Apply the migration** (`supabase/migrations/20261223000200_daily_scores.sql`):
+
+   ```bash
+   npx supabase db push
+   ```
+
+2. **Make a secret for the day-end job** and store it on the server. It never goes in the app.
+
+   ```bash
+   openssl rand -hex 32
+   npx eas-cli env:set --name DAILY_CRON_SECRET --environment production --environment development --visibility sensitive
+   ```
+
+   `SUPABASE_SERVICE_ROLE_KEY` must also be set there (see Accounts). Then export and redeploy.
+
+3. **Deploy the day-end function** and give it the server address and the same secret:
+
+   ```bash
+   npx supabase functions deploy finalize-daily
+   npx supabase secrets set APP_API_URL=https://<your-subdomain>.expo.app DAILY_CRON_SECRET=<the same value>
+   ```
+
+4. **Schedule it** for 00:15 UTC, after the entry window closes. In the Supabase dashboard: Integrations, Cron, create a job with the schedule `15 0 * * *` that calls the Edge Function `finalize-daily` with POST. To finalize an earlier day by hand, call the function with the body `{ "date": "YYYY-MM-DD" }`.
+
+### Known limits
+
+- **No dictionary.** A made-up word that starts with the letter is accepted, and because nobody else gives it, it earns the top rarity score. Typed nonsense can therefore beat real answers. This needs answer validation (word lists or review) before the leaderboard means much.
+- **The clock is not enforced by the server.** A modified app could take longer than 3:00, and `method` / `firstTry` are reported by the app.
+- Today's board is recomputed from every entry on each request. That is fine for hundreds of players a day; beyond that it needs caching.
+
 ## Architecture
 
 ```
