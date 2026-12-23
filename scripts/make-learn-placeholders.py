@@ -1,8 +1,8 @@
-"""Draws the placeholder pictures for Learn mode (assets/learn).
+"""Draws the placeholder picture for Learn to play (assets/learn).
 
 Run: python3 scripts/make-learn-placeholders.py
-Replace the PNGs with real photos or stills (same file names, 4:3) when they
-are ready; nothing else needs to change.
+Replace the PNG with a real photo or still (same file name, 4:3) when it
+is ready; nothing else needs to change.
 """
 from pathlib import Path
 
@@ -16,10 +16,7 @@ INK = (28, 28, 30)
 PAPER = (250, 247, 242)
 
 CARDS = {
-    "how-to-play": ("One letter", "A list of categories"),
     "signing": ("Sign to the camera", "Hands and face in view"),
-    "fingerspelling": ("B - E - A - R", "Spell it letter by letter"),
-    "signs": ("BEAR", "Or use the sign"),
 }
 
 

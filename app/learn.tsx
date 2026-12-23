@@ -1,39 +1,61 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Image, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AslCapture } from '@/components/AslCapture';
 import { Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
-import { Mascot } from '@/components/Mascot';
-import { Body, Heading, Screen } from '@/components/Screen';
-import { checkAnswer, type InputMode } from '@/game';
+import { Mascot, mascotForPlay } from '@/components/Mascot';
+import { Timer } from '@/components/Timer';
+import { DIDNT_CATCH_THAT } from '@/game';
 import { haptic } from '@/haptics';
-import { LEARN_PAGES, LEARN_STEP_COUNT, PRACTICE_CATEGORIES, PRACTICE_LETTER, type LearnPage } from '@/learn/content';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
+import {
+  COACH_MARKS,
+  DEMO_CATEGORIES,
+  DEMO_LETTER,
+  DEMO_TIMER_SECONDS,
+  DONE_STEP,
+  EXPLAIN_STEP,
+  RESULT_STEP,
+  SIGN_STEP,
+  type CoachTarget,
+} from '@/learn/content';
 import { useCompleteLearn } from '@/learn/useLearnGate';
+import { INITIAL_WALK, WALK_STEP_COUNT, canRetry, canSign, stepNumber, walkReducer } from '@/learn/walkthrough';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
-/** Placeholder pictures for now: see assets/learn/README.md. */
-const PICTURES: Record<LearnPage['id'], { source: ImageSourcePropType; label: string }[]> = {
-  'how-to-play': [{ source: require('../assets/learn/how-to-play.png'), label: 'A round: one letter and a list of categories' }],
-  signing: [{ source: require('../assets/learn/signing.png'), label: 'A signer with hands and face in the camera picture' }],
-  fingerspelling: [
-    { source: require('../assets/learn/fingerspelling.png'), label: 'The word bear, fingerspelled letter by letter' },
-    { source: require('../assets/learn/signs.png'), label: 'The word bear as a sign' },
-  ],
-};
+/** The demo clock runs from here to 0:00 on the "time runs out" step. */
+const RUN_DOWN_FROM_SECONDS = 10;
+const RUN_DOWN_TICK_MS = 300;
 
-const PRACTICE_STEP = LEARN_PAGES.length;
-const DONE_STEP = LEARN_PAGES.length + 1;
+const noop = () => {};
 
 /**
- * Learn mode: three pages, a practice round with no timer, and a closing page.
+ * One part of the demo screen. `lit` draws the spotlight ring; `dim` fades it
+ * back so the lit part stands out.
+ */
+function Spot({ lit, dim, style, children }: { lit: boolean; dim: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[style, styles.spot, lit ? { borderColor: colors.primary } : null, dim ? styles.dim : null]}>{children}</View>
+  );
+}
+
+/**
+ * Learn to play: a guided walkthrough over a demo of the real play screen.
  *
- * Opened by itself on first run (see useLearnGate on the home screen) and from
- * Settings at any time (`?replay=1`). Finishing or skipping marks it done on
- * this device and, when signed in, on the profile. A replay changes nothing.
+ *   1. Coach marks: the letter, the categories, the timer, Sign, Type, Finish round.
+ *   2. The player signs one word for the first category, on the real recognition path.
+ *   3. The answer lands in the category, accepted or rejected by the real rules.
+ *   4. "Repeat, then Finish round", and the timer runs to 0:00 to show the round ending.
+ *   5. Finish, back to the home screen.
+ *
+ * Opened by itself on first run (useLearnGate on the home screen) and from
+ * Settings (`?replay=1`). Finishing or skipping marks it done; a replay changes nothing.
  */
 export default function LearnScreen() {
   const router = useRouter();
@@ -41,155 +63,254 @@ export default function LearnScreen() {
   const { replay } = useLocalSearchParams<{ replay?: string }>();
   const isReplay = replay === '1';
   const completeLearn = useCompleteLearn();
-  const [step, setStep] = useState(0);
-
-  const leave = useCallback(() => {
-    if (!isReplay) completeLearn();
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
-  }, [isReplay, completeLearn, router]);
-
-  const progress = `Step ${step + 1} of ${LEARN_STEP_COUNT}`;
-  const page = step < LEARN_PAGES.length ? LEARN_PAGES[step] : null;
-
-  return (
-    <Screen>
-      <Text accessibilityLiveRegion="polite" style={[styles.progress, { color: colors.textMuted }]}>{progress}</Text>
-
-      {page ? (
-        <View style={styles.section}>
-          <Heading>{page.title}</Heading>
-          {PICTURES[page.id].map((picture) => (
-            <Image
-              key={picture.label}
-              source={picture.source}
-              accessibilityLabel={picture.label}
-              resizeMode="contain"
-              style={[styles.picture, { borderColor: colors.border, borderWidth: stroke, backgroundColor: colors.surface }]}
-            />
-          ))}
-          {page.body.map((paragraph) => (
-            <Body key={paragraph}>{paragraph}</Body>
-          ))}
-          <View style={styles.tips}>
-            {page.tips.map((tip) => (
-              <Body key={tip}>• {tip}</Body>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {step === PRACTICE_STEP ? <Practice /> : null}
-
-      {step === DONE_STEP ? (
-        <View style={[styles.section, styles.center]}>
-          <Mascot state="success" size={160} animated />
-          <Heading>You are ready</Heading>
-          <Body style={styles.centerText}>
-            That is everything. You can open this again from Settings, under Learn to play.
-          </Body>
-        </View>
-      ) : null}
-
-      {step < DONE_STEP ? (
-        <Button
-          label={step === PRACTICE_STEP ? 'Finish practice' : 'Next'}
-          onPress={() => {
-            haptic('tap');
-            setStep(step + 1);
-          }}
-        />
-      ) : (
-        <Button label={isReplay ? 'Done' : 'Start playing'} onPress={leave} />
-      )}
-      {step > 0 ? <Button label="Back" variant="secondary" onPress={() => setStep(step - 1)} /> : null}
-      {step < DONE_STEP ? (
-        <Button
-          label={isReplay ? 'Close' : 'Skip'}
-          variant="secondary"
-          onPress={leave}
-          hint={isReplay ? 'Closes Learn to play' : 'Skips Learn to play. You can open it later from Settings.'}
-        />
-      ) : null}
-    </Screen>
-  );
-}
-
-/** Three categories, one letter, no clock and no score. Typing and signing both work as in a real round. */
-function Practice() {
+  const reduceMotion = useReduceMotion();
   const useMockAsl = useGameStore((s) => s.settings.useMockAsl);
-  const defaultInputMode = useGameStore((s) => s.settings.defaultInputMode);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [modes, setModes] = useState<Record<string, InputMode>>({});
-  const [notices, setNotices] = useState<Record<string, string>>({});
-  const [signingFor, setSigningFor] = useState<string | null>(null);
 
-  const service = useMemo(() => getSignSpeakService({ useMock: useMockAsl, letter: () => PRACTICE_LETTER }), [useMockAsl]);
+  const [walk, dispatch] = useReducer(walkReducer, INITIAL_WALK);
+  const [signing, setSigning] = useState(false);
+  const [remaining, setRemaining] = useState(DEMO_TIMER_SECONDS);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const { step, result } = walk;
+  const target: CoachTarget | null = step.kind === 'coach' ? COACH_MARKS[step.index].target : null;
+  const coaching = step.kind === 'coach';
+  const explaining = step.kind === 'explain';
+  const first = DEMO_CATEGORIES[0];
+
+  const service = useMemo(() => getSignSpeakService({ useMock: useMockAsl, letter: () => DEMO_LETTER }), [useMockAsl]);
   const realtimeMint = useMemo(() => getRealtimeMinter({ useMock: useMockAsl }), [useMockAsl]);
 
-  const setAnswer = useCallback((id: string, text: string) => setAnswers((a) => ({ ...a, [id]: text })), []);
-  const setMode = useCallback((id: string, mode: InputMode) => {
-    haptic('tap');
-    setModes((m) => ({ ...m, [id]: mode }));
-    setNotices((n) => (n[id] ? { ...n, [id]: '' } : n));
-  }, []);
+  // The demo clock: stopped at the round length, except on the "time runs out" step,
+  // where it counts down to 0:00 (or jumps there when the system asks for less motion).
+  useEffect(() => {
+    let value = explaining ? (reduceMotion ? 0 : RUN_DOWN_FROM_SECONDS) : DEMO_TIMER_SECONDS;
+    const show = setTimeout(() => setRemaining(value), 0);
+    if (!explaining || reduceMotion) return () => clearTimeout(show);
+    const tick = setInterval(() => {
+      value -= 1;
+      setRemaining(value);
+      if (value <= 0) {
+        clearInterval(tick);
+        haptic('round-end');
+      }
+    }, RUN_DOWN_TICK_MS);
+    return () => {
+      clearTimeout(show);
+      clearInterval(tick);
+    };
+  }, [explaining, reduceMotion]);
 
-  const signingCategory = PRACTICE_CATEGORIES.find((c) => c.id === signingFor);
-  const done = PRACTICE_CATEGORIES.filter((c) => checkAnswer(answers[c.id] ?? '', PRACTICE_LETTER) === 'valid').length;
+  // Keep the lit part on screen: the Finish round button is at the bottom of the list.
+  useEffect(() => {
+    if (target === 'submit') scroll.current?.scrollToEnd({ animated: !reduceMotion });
+    else scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
+  }, [target, step.kind, reduceMotion]);
+
+  const markDone = useCallback(() => {
+    if (!isReplay) completeLearn();
+  }, [isReplay, completeLearn]);
+
+  /** Skip or Close: back to where the player came from. */
+  const skip = () => {
+    markDone();
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+  /** Finish: home. */
+  const finish = () => {
+    markDone();
+    if (router.canDismiss()) router.dismissTo('/');
+    else router.replace('/');
+  };
+
+  const next = () => {
+    haptic('tap');
+    dispatch({ type: 'next' });
+  };
+
+  // ---- What the caption card says on this step.
+  let title: string;
+  let caption: string;
+  const extra: string[] = [];
+  if (step.kind === 'coach') {
+    title = COACH_MARKS[step.index].title;
+    caption = COACH_MARKS[step.index].caption;
+  } else if (step.kind === 'sign') {
+    title = SIGN_STEP.title;
+    caption = canSign(walk) ? SIGN_STEP.caption(DEMO_LETTER, first.text) : SIGN_STEP.outOfTries;
+  } else if (step.kind === 'result') {
+    title = RESULT_STEP.title;
+    if (!result) {
+      caption = RESULT_STEP.skipped;
+    } else {
+      extra.push(result.heard ? `Sign-Speak read: "${result.heard}"` : 'Nothing was recognized.');
+      if (result.accepted) {
+        caption = RESULT_STEP.accepted(result.answer, DEMO_LETTER);
+      } else {
+        caption = RESULT_STEP.rejected;
+        extra.push(`${DIDNT_CATCH_THAT}. ${result.detail}`);
+        if (!canSign(walk)) extra.push(SIGN_STEP.outOfTries);
+      }
+    }
+  } else if (step.kind === 'explain') {
+    title = EXPLAIN_STEP.title;
+    caption = EXPLAIN_STEP.caption;
+    if (remaining <= 0) extra.push(EXPLAIN_STEP.timeUp);
+  } else {
+    title = DONE_STEP.title;
+    caption = DONE_STEP.caption;
+  }
+
+  const answer = result?.accepted ? result.answer : '';
+  const notice = step.kind !== 'coach' && result && !result.accepted ? `${DIDNT_CATCH_THAT}. ${result.detail}` : '';
+  const reaction = step.kind === 'result' && result ? (result.accepted ? 'success' : 'retry') : null;
+  const mayOpenCamera = step.kind === 'sign' && canSign(walk);
+  // Outside the coach marks nothing is dimmed, except the other two rows while the first one is in use.
+  const dimOthers = step.kind === 'sign' || step.kind === 'result';
 
   return (
-    <View style={styles.section}>
-      <Heading>Practice round</Heading>
-      <Body>
-        No timer and no score. The letter is {PRACTICE_LETTER}. Give an answer for each category, typed or signed.
-      </Body>
-      <Body accessibilityLiveRegion="polite" muted>
-        {done} of {PRACTICE_CATEGORIES.length} answered.
-      </Body>
-      {PRACTICE_CATEGORIES.map((category, index) => (
-        <CategoryRow
-          key={category.id}
-          index={index}
-          category={category}
-          letter={PRACTICE_LETTER}
-          answer={answers[category.id] ?? ''}
-          mode={modes[category.id] ?? defaultInputMode}
-          notice={notices[category.id]}
-          onChangeAnswer={setAnswer}
-          onChangeMode={setMode}
-          onRequestSign={setSigningFor}
-        />
-      ))}
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.demo} keyboardShouldPersistTaps="handled">
+        {/* The same header as the play screen: letter, Marley, timer. */}
+        <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
+          <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
+            <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
+              <Text style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
+            </View>
+          </Spot>
+          <Spot lit={target === 'timer'} dim={coaching && target !== 'timer'} style={styles.dock}>
+            <Mascot state={mascotForPlay({ recognizing: false, reaction, remainingSeconds: remaining })} size={56} animated />
+            <Timer remainingSeconds={remaining} paused={!explaining} />
+          </Spot>
+        </View>
+
+        <Spot
+          lit={target === 'categories'}
+          dim={coaching && target !== 'categories' && target !== 'sign' && target !== 'type'}
+          style={styles.list}>
+          {DEMO_CATEGORIES.map((category, index) => {
+            const isFirst = index === 0;
+            const faded = !isFirst && (dimOthers || target === 'sign' || target === 'type');
+            return (
+              // Only the first row's Sign button is live, and only on the signing step.
+              <View key={category.id} pointerEvents={isFirst && mayOpenCamera ? 'auto' : 'none'} style={faded ? styles.dim : null}>
+                <CategoryRow
+                  index={index}
+                  category={category}
+                  letter={DEMO_LETTER}
+                  answer={isFirst ? answer : ''}
+                  mode={isFirst ? 'asl' : 'keyboard'}
+                  notice={isFirst ? notice : undefined}
+                  highlight={isFirst ? (target === 'sign' || mayOpenCamera ? 'sign' : target === 'type' ? 'mode' : undefined) : undefined}
+                  onChangeAnswer={noop}
+                  onChangeMode={noop}
+                  onRequestSign={() => mayOpenCamera && setSigning(true)}
+                />
+              </View>
+            );
+          })}
+        </Spot>
+
+        <Spot lit={target === 'submit'} dim={coaching && target !== 'submit'} style={styles.submit}>
+          <View pointerEvents="none">
+            <Button label="Finish round" onPress={noop} />
+          </View>
+        </Spot>
+      </ScrollView>
+
+      {/* The caption card: what the lit part is, and the way forward. */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: stroke }]}>
+        <Text style={[styles.progress, { color: colors.textMuted }]}>
+          Step {stepNumber(step)} of {WALK_STEP_COUNT}
+        </Text>
+        <View accessible accessibilityLiveRegion="polite" style={styles.words}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{title}</Text>
+          <Text style={[styles.caption, { color: colors.text }]}>{caption}</Text>
+          {extra.map((line) => (
+            <Text key={line} style={[styles.caption, styles.extra, { color: colors.text }]}>{line}</Text>
+          ))}
+        </View>
+        {step.kind === 'sign' && canSign(walk) ? (
+          <Image
+            source={require('../assets/learn/signing.png')}
+            accessibilityLabel="A signer with hands and face in the camera picture"
+            resizeMode="contain"
+            style={styles.picture}
+          />
+        ) : null}
+
+        {step.kind === 'done' ? (
+          <Button label={isReplay ? 'Done' : 'Start playing'} onPress={finish} />
+        ) : step.kind === 'sign' && canSign(walk) ? (
+          <Button label="Continue without signing" variant="secondary" onPress={next} />
+        ) : canRetry(walk) ? (
+          <>
+            <Button label="Try again" onPress={() => dispatch({ type: 'retry' })} />
+            <Button label="Continue" variant="secondary" onPress={next} />
+          </>
+        ) : (
+          <Button label="Next" onPress={next} />
+        )}
+        <View style={styles.row}>
+          {stepNumber(step) > 1 ? (
+            <Button label="Back" variant="secondary" style={styles.half} onPress={() => dispatch({ type: 'back' })} />
+          ) : null}
+          {step.kind !== 'done' ? (
+            <Button
+              label={isReplay ? 'Close' : 'Skip'}
+              variant="secondary"
+              style={styles.half}
+              onPress={skip}
+              hint={isReplay ? 'Closes Learn to play' : 'Skips Learn to play. You can open it later from Settings.'}
+            />
+          ) : null}
+        </View>
+      </View>
+
       <AslCapture
-        visible={signingCategory !== undefined}
-        categoryText={signingCategory?.text ?? ''}
-        letter={PRACTICE_LETTER}
+        visible={signing}
+        categoryText={first.text}
+        letter={DEMO_LETTER}
         service={service}
         realtimeMint={realtimeMint}
-        remainingSeconds={Number.POSITIVE_INFINITY}
+        remainingSeconds={DEMO_TIMER_SECONDS}
         untimed
-        onClose={() => setSigningFor(null)}
-        onAccept={(text) => {
-          if (signingCategory) setAnswer(signingCategory.id, text);
-          setSigningFor(null);
+        onClose={() => setSigning(false)}
+        onUseKeyboard={() => setSigning(false)}
+        onAccept={(text, heard) => {
+          setSigning(false);
+          haptic('success');
+          dispatch({ type: 'signed', verdict: { kind: 'accepted', answer: text }, heard, letter: DEMO_LETTER });
         }}
-        onUseKeyboard={(reason) => {
-          if (signingCategory) {
-            setModes((m) => ({ ...m, [signingCategory.id]: 'keyboard' }));
-            if (reason) setNotices((n) => ({ ...n, [signingCategory.id]: reason }));
-          }
-          setSigningFor(null);
+        onRejected={(verdict, heard) => {
+          setSigning(false);
+          haptic('warning');
+          dispatch({ type: 'signed', verdict, heard, letter: DEMO_LETTER });
         }}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  progress: { fontSize: 15, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  section: { gap: SPACE.md },
-  center: { alignItems: 'center' },
-  centerText: { textAlign: 'center' },
-  picture: { width: '100%', height: undefined, aspectRatio: 4 / 3, borderRadius: RADIUS },
-  tips: { gap: SPACE.sm },
+  screen: { flex: 1 },
+  demo: { paddingBottom: SPACE.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACE.md },
+  dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
+  letter: { fontSize: 48, fontWeight: '900' },
+  list: { margin: SPACE.sm, gap: SPACE.md },
+  submit: { marginHorizontal: SPACE.sm },
+  // The ring is always there (transparent) so lighting a part does not shift the layout.
+  spot: { borderWidth: 4, borderColor: 'transparent', borderRadius: RADIUS + 6, padding: 4 },
+  dim: { opacity: 0.3 },
+  card: { padding: SPACE.md, gap: SPACE.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  progress: { fontSize: 14, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  words: { gap: SPACE.xs },
+  title: { fontSize: 22, fontWeight: '800' },
+  caption: { fontSize: 18, lineHeight: 25 },
+  extra: { fontWeight: '700' },
+  picture: { width: '100%', height: 110 },
+  row: { flexDirection: 'row', gap: SPACE.sm },
+  half: { flex: 1 },
 });

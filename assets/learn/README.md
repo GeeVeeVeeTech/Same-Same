@@ -1,14 +1,13 @@
-# Learn mode pictures
+# Learn to play pictures
 
-These four PNGs are placeholders drawn by `scripts/make-learn-placeholders.py`.
-Replace each with a real photo or still of the same name (4:3 works best):
+Learn to play is a walkthrough over a demo of the real play screen, so it needs
+only one picture:
 
 | File | Shown on | What it should show |
 |---|---|---|
-| `how-to-play.png` | How to play | A round: the letter and the category list |
-| `signing.png` | Signing to the camera | A signer framed from the waist up, hands and face in view |
-| `fingerspelling.png` | Fingerspelling and signs | A word being fingerspelled |
-| `signs.png` | Fingerspelling and signs | The same word as a sign |
+| `signing.png` | "Now get ready to sign your word" | A signer framed from the waist up, hands and face in view |
 
-Short clips can be added later; the screens are in `app/learn.tsx` and the
-text in `src/learn/content.ts`.
+It is a placeholder drawn by `scripts/make-learn-placeholders.py`. Replace it
+with a real photo or still of the same name (4:3 works best).
+
+The screen is `app/learn.tsx` and the captions are in `src/learn/content.ts`.

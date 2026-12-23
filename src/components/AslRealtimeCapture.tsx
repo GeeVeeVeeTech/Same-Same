@@ -69,7 +69,7 @@ const MAX_SIGNING_SECONDS = DEFAULT_REALTIME_TIMEOUTS.maxSigningMs / 1000;
  * background, and when it is connected with nothing being signed.
  */
 export function AslRealtimeBody({
-  mint, categoryText, letter, remainingSeconds, untimed, onAccept, onUseKeyboard, onClose,
+  mint, categoryText, letter, remainingSeconds, untimed, onAccept, onRejected, onUseKeyboard, onClose,
   onRecognizingChange, onRecognitionOutcome,
 }: AslCaptureProps & { mint: MintClientSecret }) {
   const { colors, stroke } = useTheme();
@@ -83,9 +83,9 @@ export function AslRealtimeBody({
   /** Bumped whenever a start is superseded, so a late camera result is dropped. */
   const run = useRef(0);
 
-  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept });
+  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept, onRejected });
   useEffect(() => {
-    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept };
+    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept, onRejected };
   });
 
   /** Hang up and turn the camera off. */
@@ -129,15 +129,22 @@ export function AslRealtimeBody({
           // floor, normalize to a one or two word answer, and start with the round letter.
           const verdict = judgeSignedAnswer(result, letter);
           if (verdict.kind !== 'accepted') {
+            notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
+            if (notify.current.onRejected) {
+              // The caller takes it from here and closes the view: hang up first.
+              current.close();
+              session.current = null;
+              notify.current.onRejected(verdict, result.text);
+              return;
+            }
             setTranscript(EMPTY_TRANSCRIPT);
             setPhase({ name: 'unclear', message: rejectedReadDetail(verdict, letter) });
-            notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
             return;
           }
           // The answer is final: hang up, then submit. The caller closes the view.
           current.close();
           session.current = null;
-          notify.current.onAccept(verdict.answer);
+          notify.current.onAccept(verdict.answer, result.text);
         },
         onEnd: (error) => {
           if (session.current !== current) return;

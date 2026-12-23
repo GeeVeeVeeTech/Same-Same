@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DIDNT_CATCH_THAT, judgeSignedAnswer, recognitionHint, rejectedReadDetail } from '@/game';
+import { DIDNT_CATCH_THAT, judgeSignedAnswer, recognitionHint, rejectedReadDetail, type SignedAnswerVerdict } from '@/game';
 import { haptic } from '@/haptics';
 import {
   SignSpeakError,
@@ -35,7 +35,13 @@ export interface AslCaptureProps {
    * Recognition returned an answer that passed the confidence floor, normalization and
    * the round letter. It is submitted straight away.
    */
-  onAccept: (text: string) => void;
+  onAccept: (text: string, heard: string) => void;
+  /**
+   * Optional. When set, a read that is not accepted is handed to the caller, which closes
+   * the view, and the view does not show its own "Didn't catch that". `heard` is the
+   * recognized text. Learn to play uses this to count attempts.
+   */
+  onRejected?: (verdict: Exclude<SignedAnswerVerdict, { kind: 'accepted' }>, heard: string) => void;
   /** Switch this answer to the keyboard. `reason` explains why, when it was not the player's choice. */
   onUseKeyboard: (reason?: string) => void;
   onClose: () => void;
@@ -93,7 +99,7 @@ export function AslCapture(props: AslCaptureProps) {
 }
 
 function AslCaptureBody({
-  categoryText, letter, service, remainingSeconds, untimed, onAccept, onUseKeyboard, onClose,
+  categoryText, letter, service, remainingSeconds, untimed, onAccept, onRejected, onUseKeyboard, onClose,
   onRecognizingChange, onRecognitionOutcome,
 }: AslCaptureProps) {
   const { colors, stroke } = useTheme();
@@ -106,9 +112,9 @@ function AslCaptureBody({
   const [status, setStatus] = useState<RecognitionStatus>('preparing');
   const [elapsed, setElapsed] = useState(0);
 
-  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept });
+  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept, onRejected });
   useEffect(() => {
-    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept };
+    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept, onRejected };
   });
 
   // Stop the camera and any request when the sheet closes.
@@ -162,12 +168,13 @@ function AslCaptureBody({
         // Confidence floor, then normalization, then the round letter.
         const verdict = judgeSignedAnswer(result, letter);
         if (verdict.kind !== 'accepted') {
-          setPhase({ name: 'error', unclear: true, message: rejectedReadDetail(verdict, letter) });
           notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
+          if (notify.current.onRejected) return notify.current.onRejected(verdict, result.text);
+          setPhase({ name: 'error', unclear: true, message: rejectedReadDetail(verdict, letter) });
           return;
         }
         // No review step: the answer is submitted. The caller closes the sheet.
-        notify.current.onAccept(verdict.answer);
+        notify.current.onAccept(verdict.answer, result.text);
       } catch (error) {
         notify.current.onRecognizingChange?.(false);
         if (controller.signal.aborted || (error instanceof SignSpeakError && error.code === 'aborted')) return;

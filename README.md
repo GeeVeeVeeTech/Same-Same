@@ -171,7 +171,15 @@ To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKE
 
 ## Learn to play (first-run onboarding)
 
-Three pages (how to play, signing to the camera, fingerspelling and signs), a practice round with three categories and no timer, and a closing page. The screen is `app/learn.tsx`, the words are in `src/learn/content.ts` and the pictures are in `assets/learn/` (placeholders drawn by `scripts/make-learn-placeholders.py`; see `assets/learn/README.md` to replace them).
+A guided walkthrough over a demo of the real play screen (letter B, three categories, the clock stopped). The screen is `app/learn.tsx`, the captions are in `src/learn/content.ts` and the step rules are in `src/learn/walkthrough.ts`.
+
+1. **Coach marks:** each part of the play screen is lit in turn with a short caption: the letter, the categories, the timer, the Sign button, the Type switch, and Finish round.
+2. **One signed word:** the player taps Sign answer on the first category and signs one word. This uses the real recognition path, so it spends Sign-Speak seconds like any answer.
+3. **Auto-submit:** the answer lands in the category, accepted or rejected by the same rules as a real round (confidence floor, round letter). A rejected read can be retried, up to three attempts in all (`MAX_SIGN_ATTEMPTS`). The player can also continue without signing.
+4. **The rest of a round:** "repeat, then Finish round", while the demo timer runs to 0:00 to show the round ending by itself. With reduce motion on, the timer jumps to 0:00.
+5. **Finish:** back to the home screen.
+
+Skip is on every step. The one picture is in `assets/learn/` (a placeholder; see `assets/learn/README.md`).
 
 When it shows (`src/learn/gating.ts`):
 

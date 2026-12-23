@@ -1,69 +1,86 @@
 import type { Category } from '@/game';
 
 /**
- * The words of Learn mode. Pictures are in assets/learn (placeholders for
- * now); the screens are in app/learn.tsx.
+ * The words of Learn to play: a guided walkthrough over a demo of the real
+ * play screen (app/learn.tsx). The order of steps and the rules for the one
+ * signed attempt are in walkthrough.ts.
  */
 
-export interface LearnPage {
-  id: 'how-to-play' | 'signing' | 'fingerspelling';
+/** The parts of the play screen the tour points at, in order. */
+export type CoachTarget = 'letter' | 'categories' | 'timer' | 'sign' | 'type' | 'submit';
+
+export interface CoachMark {
+  target: CoachTarget;
   title: string;
-  /** Short paragraphs, shown in order. */
-  body: string[];
-  /** Bulleted tips under the paragraphs. */
-  tips: string[];
+  caption: string;
 }
 
-export const LEARN_PAGES: readonly LearnPage[] = [
+export const COACH_MARKS: readonly CoachMark[] = [
   {
-    id: 'how-to-play',
-    title: 'How to play',
-    body: [
-      'Each round has one letter and a list of categories.',
-      'Give one answer for each category. Every answer must start with the round letter.',
-    ],
-    tips: [
-      'Answers are one or two words.',
-      'The timer shows how long is left. Marley warns you when time is short.',
-      'Type an answer, or sign it in ASL. You can switch for each category.',
-    ],
+    target: 'letter',
+    title: 'The round letter',
+    caption: "When you play, you'll see this letter. Every answer you give must start with it.",
   },
   {
-    id: 'signing',
-    title: 'Signing to the camera',
-    body: [
-      'Choose Sign on a category, then Sign answer. The camera opens and the timer pauses while you sign.',
-      'Start when the frame turns red and says Live. When you stop signing, your answer is read and filled in.',
-    ],
-    tips: [
-      'Prop the phone up so both hands are free.',
-      'Keep your hands and face in the picture, with light in front of you.',
-      'If the answer is not clear you will see "Didn\'t catch that". Try again, or type it instead.',
-      'Video goes to Sign-Speak to be recognized. The app does not save it.',
-    ],
+    target: 'categories',
+    title: 'The categories',
+    caption: "When you play, you'll see a list like this. Give one answer for each category, one or two words.",
   },
   {
-    id: 'fingerspelling',
-    title: 'Fingerspelling and signs',
-    body: [
-      'You can sign a word or fingerspell it, one letter at a time. Both count.',
-      'Use a sign when the word has a common one. Fingerspell names, brands and words with no common sign.',
-    ],
-    tips: [
-      'Fingerspell at a steady pace and hold each letter for a moment.',
-      'For a double letter, make the letter twice.',
-      'Some signs match more than one English word. If the wrong word comes back, fingerspell it.',
-    ],
+    target: 'timer',
+    title: 'The timer',
+    caption: "When you play, you'll see the time left here. It pauses while you sign. Marley warns you when time is short.",
+  },
+  {
+    target: 'sign',
+    title: 'Sign your answer',
+    caption: 'Tap here to open the camera and sign your answer in ASL. You can sign the word or fingerspell it.',
+  },
+  {
+    target: 'type',
+    title: 'Type instead',
+    caption: 'Tap here to type an answer instead of signing it. You can switch for each category, and the camera view has a Type instead button too.',
+  },
+  {
+    target: 'submit',
+    title: 'Submit the round',
+    caption: 'Tap here when you are done to submit your answers and see your score.',
   },
 ];
 
-/** The practice round: no timer, three easy categories, an easy letter. */
-export const PRACTICE_LETTER = 'B';
-export const PRACTICE_CATEGORIES: readonly Category[] = [
+export const SIGN_STEP = {
+  title: 'Now get ready to sign your word',
+  caption: (letter: string, category: string) =>
+    `Tap Sign answer for "${category}" and sign one word that starts with ${letter}. Keep your hands and face in the picture.`,
+  /** After the last allowed attempt. */
+  outOfTries: 'That was the last try for this walkthrough. In a real round you can keep trying, or type the answer.',
+};
+
+export const RESULT_STEP = {
+  title: 'Next, it auto-submits. Bam!',
+  accepted: (answer: string, letter: string) =>
+    `"${answer}" starts with ${letter}, so it went straight into the category. No button to press.`,
+  rejected: 'This one was not used. A real round works the same way: an answer must be clear and start with the round letter.',
+  /** The player went on without signing. */
+  skipped: 'When you sign in a real round, the answer goes straight into the category as soon as it is read.',
+};
+
+export const EXPLAIN_STEP = {
+  title: 'Then the rest',
+  caption: 'Repeat for each category, then tap Finish round. If time runs out, the round ends and submits automatically.',
+  timeUp: "Time's up: the round ended and your answers were submitted.",
+};
+
+export const DONE_STEP = {
+  title: 'You are ready',
+  caption: 'That is everything. You can open this again from Settings, under Learn to play.',
+};
+
+/** The demo round: an easy letter, three easy categories, the clock stopped. */
+export const DEMO_LETTER = 'B';
+export const DEMO_TIMER_SECONDS = 180;
+export const DEMO_CATEGORIES: readonly Category[] = [
   { id: 'learn-animal', text: 'An animal' },
   { id: 'learn-food', text: 'Something you eat' },
   { id: 'learn-home', text: 'Something in a home' },
 ];
-
-/** Pages, then the practice round, then the closing page. */
-export const LEARN_STEP_COUNT = LEARN_PAGES.length + 2;
