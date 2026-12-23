@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { cleanSignedAnswer } from '@/game';
+import { DIDNT_CATCH_THAT, cleanSignedAnswer, judgeSignedAnswer, rejectedReadDetail } from '@/game';
 import { haptic } from '@/haptics';
 import {
   DEFAULT_REALTIME_TIMEOUTS,
@@ -10,7 +10,6 @@ import {
   SignSpeakError,
   createRealtimeEventLogger,
   describeSignSpeakError,
-  isLowConfidence,
   logSignSpeakError,
   startRealtimeSession,
   type MintClientSecret,
@@ -34,7 +33,7 @@ type Phase =
   | { name: 'waiting'; position: number | null } // Sign-Speak's waiting room
   | { name: 'signing' } // recognizing; the transcript updates live
   | { name: 'finishing' } // waiting for the final text
-  | { name: 'unclear'; message: string } // the attempt ended without a usable answer; still connected
+  | { name: 'unclear'; message: string } // "Didn't catch that": no usable answer; still connected
   | { name: 'idle'; note: string } // no session open
   | { name: 'camera-off' }
   | { name: 'error'; message: string };
@@ -55,11 +54,14 @@ const MAX_SIGNING_SECONDS = DEFAULT_REALTIME_TIMEOUTS.maxSigningMs / 1000;
  * this view starts the camera and the session, and recognition starts as soon
  * as the session is admitted.
  *
- *   - The live transcript shows under the video, with the cleaned answer
- *     (signedAnswer.ts) that would be submitted under that.
- *   - The answer is submitted when the transcript has stopped changing for about
- *     1.5 seconds, when the player presses Submit, or after 10 seconds.
- *   - Redo drops the transcript and starts a fresh attempt on the same session.
+ *   - The live transcript shows under the video with a preview of the answer.
+ *     Both come from interim events and are a preview only.
+ *   - The attempt ends when the transcript has stopped changing for about
+ *     1.5 seconds, when the player presses Submit, or after 10 seconds. The
+ *     answer is then taken from the final text alone (judgeSignedAnswer). A
+ *     read that is unsure, unreadable or has the wrong letter shows
+ *     "Didn't catch that" with Try again and Type instead.
+ *   - Redo / Try again drops the transcript and starts a fresh attempt on the same session.
  *   - Cancel closes the session and returns to the round.
  *
  * The session is also closed when the answer is submitted, when this view closes
@@ -123,22 +125,19 @@ export function AslRealtimeBody({
         onAttemptDone: (result) => {
           if (session.current !== current) return;
           notify.current.onRecognizingChange?.(false);
-          // The API often returns a phrase or spelled-out letters; pick the answer out of it.
-          const answer = cleanSignedAnswer(result.text, letter);
-          if (!answer) {
-            setPhase({
-              name: 'unclear',
-              message: result.text
-                ? 'I could not pick out a one or two word answer. Press Redo to sign it again.'
-                : 'No signs were recognized. Press Redo to sign it again.',
-            });
+          // `result` is the final text only (slr.transcript.done). It must pass the confidence
+          // floor, normalize to a one or two word answer, and start with the round letter.
+          const verdict = judgeSignedAnswer(result, letter);
+          if (verdict.kind !== 'accepted') {
+            setTranscript(EMPTY_TRANSCRIPT);
+            setPhase({ name: 'unclear', message: rejectedReadDetail(verdict, letter) });
             notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
             return;
           }
           // The answer is final: hang up, then submit. The caller closes the view.
           current.close();
           session.current = null;
-          notify.current.onAccept(answer, isLowConfidence(result));
+          notify.current.onAccept(verdict.answer);
         },
         onEnd: (error) => {
           if (session.current !== current) return;
@@ -223,10 +222,11 @@ export function AslRealtimeBody({
   };
 
   const signing = phase.name === 'signing';
-  const attempt = signing || phase.name === 'finishing' || phase.name === 'unclear';
+  const unclear = phase.name === 'unclear';
+  const attempt = signing || phase.name === 'finishing' || unclear;
   const showCamera = stream !== null && (phase.name === 'connecting' || phase.name === 'waiting' || attempt);
-  // What would be submitted if the attempt ended now.
-  const answer = cleanSignedAnswer(transcript.text, letter);
+  // A preview from interim text. The submitted answer comes from the final text only.
+  const preview = cleanSignedAnswer(transcript.text, letter);
 
   const instruction =
     phase.name === 'starting'
@@ -239,9 +239,7 @@ export function AslRealtimeBody({
             ? `Sign something that starts with ${letter}. It is submitted when you stop.`
             : phase.name === 'finishing'
               ? 'Getting your answer…'
-              : phase.name === 'unclear'
-                ? phase.message
-                : phase.name === 'idle'
+              : phase.name === 'idle'
                   ? phase.note
                   : '';
 
@@ -265,6 +263,12 @@ export function AslRealtimeBody({
         {instruction ? (
           <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.text }]}>{instruction}</Text>
         ) : null}
+        {phase.name === 'unclear' ? (
+          <View accessible accessibilityLiveRegion="assertive">
+            <Text accessibilityRole="header" style={[styles.unclearTitle, { color: colors.text }]}>{DIDNT_CATCH_THAT}</Text>
+            <Text style={[styles.body, { color: colors.text }]}>{phase.message}</Text>
+          </View>
+        ) : null}
 
         {showCamera && stream ? (
           <View style={[styles.cameraFrame, { borderColor: signing ? colors.danger : colors.border, borderWidth: signing ? 6 : stroke }]}>
@@ -277,7 +281,7 @@ export function AslRealtimeBody({
           </View>
         ) : null}
 
-        {attempt ? (
+        {attempt && !unclear ? (
           <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
             <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Recognized so far: ${transcript.text || 'nothing yet'}`}>
               <Text style={[styles.label, { color: colors.textMuted }]}>Recognized so far</Text>
@@ -289,9 +293,9 @@ export function AslRealtimeBody({
                 {transcript.text ? '' : '…'}
               </Text>
             </View>
-            <View accessible accessibilityLabel={answer ? `Your answer: ${answer}` : 'No answer yet'}>
-              <Text style={[styles.label, { color: colors.textMuted }]}>Your answer</Text>
-              <Text style={[styles.answer, { color: answer ? colors.text : colors.textMuted }]}>{answer || 'No answer yet'}</Text>
+            <View accessible accessibilityLabel={preview ? `Preview: ${preview}` : 'No answer yet'}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>Preview</Text>
+              <Text style={[styles.answer, { color: colors.textMuted }]}>{preview || 'No answer yet'}</Text>
             </View>
           </View>
         ) : null}
@@ -309,8 +313,8 @@ export function AslRealtimeBody({
         ) : null}
         {attempt || phase.name === 'idle' ? (
           <Button
-            label="Redo"
-            variant="secondary"
+            label={unclear ? 'Try again' : 'Redo'}
+            variant={unclear ? 'primary' : 'secondary'}
             onPress={redo}
             hint="Clears what was recognized and starts again"
           />
@@ -359,6 +363,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800' },
   sub: { fontSize: 16 },
   body: { fontSize: 18, lineHeight: 26 },
+  unclearTitle: { fontSize: 24, fontWeight: '800' },
   cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: 380, alignSelf: 'center' },
   badge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
   badgeText: { fontSize: 16, fontWeight: '800' },

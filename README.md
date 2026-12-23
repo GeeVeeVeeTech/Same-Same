@@ -233,7 +233,8 @@ How a realtime session runs:
 Things Sign-Speak's docs do not specify for clip upload, where the app makes its own choice. Each is marked in the code:
 
 - **Polling interval and timeout.** The app polls every second and gives up after 45 seconds. On timeout it asks Sign-Speak to cancel the job.
-- **Low confidence.** Sign-Speak returns a 0 to 1 score that it describes as "not a calibrated probability". The app treats anything under 0.6 as low (`LOW_CONFIDENCE_THRESHOLD`). This number needs tuning on real clips.
+- **Confidence floor.** Sign-Speak returns a 0 to 1 score that it describes as "not a calibrated probability". A read under 0.65 (`CONFIDENCE_FLOOR` in `src/game/signedAnswer.ts`) is not used: the player sees "Didn't catch that" with Try again and Type instead. This number needs tuning on real play.
+- **Signed answers.** Only the final text of an attempt (`slr.transcript.done`) can become an answer; interim text is a live preview. The final text is normalized (lowercase, punctuation stripped, repeated words collapsed, fingerspelled letters joined) and must start with the round letter. See `judgeSignedAnswer`.
 - **Video format.** iOS records `.mov` and Android records `.mp4`. The docs only show MP4. If Sign-Speak cannot read a clip, the app reports it and offers typing.
 - **Single words and fingerspelling.** The API has no single-word or fingerspelling output mode, and the docs do not mention fingerspelling. It often wraps the answer in a phrase ("The car." for "car") or returns spelled letters ("C-A-R"). The app handles this in two parts, both in `src/game/signedAnswer.ts`:
   - A `hint` on the request says the signer is giving a one or two word answer starting with the round letter, possibly fingerspelled, and asks for only those words.

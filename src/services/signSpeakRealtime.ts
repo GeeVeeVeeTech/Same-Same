@@ -196,7 +196,10 @@ export interface RealtimeOptions {
   onState?: (state: RealtimeState, detail?: { queuePosition?: number | null }) => void;
   /** The transcript of the current attempt, after every event that changes it. */
   onTranscript?: (view: TranscriptView) => void;
-  /** An attempt ended. `text` is everything recognized in it and may be empty. The session stays open. */
+  /**
+   * An attempt ended. `text` is the final text (from slr.transcript.done events only,
+   * never from deltas) and is empty when none arrived. The session stays open.
+   */
   onAttemptDone?: (result: RecognitionResult) => void;
   /**
    * The session ended by itself (not through close()): 'idle' when nothing was
@@ -354,7 +357,9 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
     stopQuiet();
     setState('ready');
     arm(timeouts.idleMs, () => fail(new SignSpeakError('idle', 'Nothing was being signed, so the session was closed.')));
-    options.onAttemptDone?.({ text: transcript.view().text, confidence: transcript.confidence });
+    // Only the final model's text (slr.transcript.done) is an answer. Deltas are a preview:
+    // if no done event arrived, the text is empty and the caller asks for another try.
+    options.onAttemptDone?.({ text: transcript.view().doneText, confidence: transcript.confidence });
   };
 
   const finish = () => {
@@ -362,7 +367,7 @@ export function startRealtimeSession(options: RealtimeOptions): RealtimeSession 
     stopQuiet();
     if (!send('slr.stop')) return;
     setState('finishing');
-    // No final text in time: use what the deltas gave rather than lose the attempt.
+    // No final text in time: the attempt ends with no answer. Interim text is never scored.
     arm(timeouts.finishMs, completeAttempt);
   };
 

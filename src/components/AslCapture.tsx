@@ -3,12 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { cleanSignedAnswer, recognitionHint } from '@/game';
+import { DIDNT_CATCH_THAT, judgeSignedAnswer, recognitionHint, rejectedReadDetail } from '@/game';
 import { haptic } from '@/haptics';
 import {
   SignSpeakError,
   describeSignSpeakError,
-  isLowConfidence,
   type RecognitionStatus,
   type MintClientSecret,
   type SignSpeakService,
@@ -30,8 +29,11 @@ export interface AslCaptureProps {
   /** Mints client secrets for realtime sessions. Null selects clip upload. */
   realtimeMint?: MintClientSecret | null;
   remainingSeconds: number;
-  /** Recognition returned text. It is submitted as the answer straight away. */
-  onAccept: (text: string, lowConfidence: boolean) => void;
+  /**
+   * Recognition returned an answer that passed the confidence floor, normalization and
+   * the round letter. It is submitted straight away.
+   */
+  onAccept: (text: string) => void;
   /** Switch this answer to the keyboard. `reason` explains why, when it was not the player's choice. */
   onUseKeyboard: (reason?: string) => void;
   onClose: () => void;
@@ -45,7 +47,8 @@ type Phase =
   | { name: 'ready' }
   | { name: 'recording' }
   | { name: 'recognizing' }
-  | { name: 'error'; message: string };
+  /** `unclear`: recognition worked but gave no usable answer (see judgeSignedAnswer). */
+  | { name: 'error'; message: string; unclear?: boolean };
 
 const STATUS_STEPS: readonly RecognitionStatus[] = ['preparing', 'sending', 'queued', 'recognizing', 'received'];
 const STEP_NAME: Record<RecognitionStatus, string> = {
@@ -154,15 +157,15 @@ function AslCaptureBody({
         );
         if (controller.signal.aborted) return;
         notify.current.onRecognizingChange?.(false);
-        // The API often returns a phrase or spelled-out letters; pick the answer out of it.
-        const answer = cleanSignedAnswer(result.text, letter);
-        if (!answer) {
-          setPhase({ name: 'error', message: 'I could not pick out a one or two word answer. Please sign it again.' });
+        // Confidence floor, then normalization, then the round letter.
+        const verdict = judgeSignedAnswer(result, letter);
+        if (verdict.kind !== 'accepted') {
+          setPhase({ name: 'error', unclear: true, message: rejectedReadDetail(verdict, letter) });
           notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
           return;
         }
         // No review step: the answer is submitted. The caller closes the sheet.
-        notify.current.onAccept(answer, isLowConfidence(result));
+        notify.current.onAccept(verdict.answer);
       } catch (error) {
         notify.current.onRecognizingChange?.(false);
         if (controller.signal.aborted || (error instanceof SignSpeakError && error.code === 'aborted')) return;
@@ -337,12 +340,12 @@ function AslCaptureBody({
 
           {phase.name === 'error' ? (
             <EmptyState
-              title="That did not work"
+              title={phase.unclear ? DIDNT_CATCH_THAT : 'That did not work'}
               message={phase.message}
               actionLabel="Try again"
               onAction={() => setPhase({ name: 'ready' })}
-              secondaryLabel="Type this answer instead"
-              onSecondary={() => onUseKeyboard(`${phase.message} Switched to typing.`)}
+              secondaryLabel="Type instead"
+              onSecondary={() => (phase.unclear ? onUseKeyboard() : onUseKeyboard(`${phase.message} Switched to typing.`))}
             />
           ) : null}
 

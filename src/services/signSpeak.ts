@@ -18,7 +18,7 @@
  *   - the polling interval and overall timeout,
  *   - which video containers are accepted (iOS records .mov, Android .mp4;
  *     the server sniffs the bytes and answers `unsupported_media` if it can't read them),
- *   - a low-confidence threshold (confidence is "not a calibrated probability"),
+ *   - a confidence threshold (confidence is "not a calibrated probability"; the app's floor is CONFIDENCE_FLOOR in src/game/signedAnswer.ts),
  *   - fingerspelling support (the docs do not mention it).
  *
  * Everything the app uses goes through the SignSpeakService interface, so the
@@ -154,16 +154,6 @@ export function logSignSpeakError(where: string, error: unknown, print: (...args
     if (inner.stack) print(inner.stack);
   }
   return inner ? `${top.line} (caused by ${inner.line})` : top.line;
-}
-
-/**
- * Below this, the UI asks the player to double-check the text.
- * TODO: tune against real clips. Sign-Speak documents no recommended threshold.
- */
-export const LOW_CONFIDENCE_THRESHOLD = 0.6;
-
-export function isLowConfidence(result: RecognitionResult, threshold = LOW_CONFIDENCE_THRESHOLD): boolean {
-  return typeof result.confidence === 'number' && result.confidence < threshold;
 }
 
 export const SIGN_SPEAK_BASE_URL = 'https://api.sign-speak.com/v1';

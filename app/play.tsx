@@ -205,15 +205,13 @@ export default function PlayScreen() {
         onClose={closeSigning}
         onRecognizingChange={setRecognizing}
         onRecognitionOutcome={react}
-        onAccept={(text, lowConfidence) => {
+        onAccept={(text) => {
           if (!signingCategory) return;
-          // Submitted as soon as the word comes back; then straight back to the list.
+          // Only a confident read with the round letter gets here. It is submitted at once;
+          // then straight back to the list.
           setAnswer(signingCategory.id, text);
-          setNotices((n) => ({
-            ...n,
-            [signingCategory.id]: lowConfidence ? 'Marley was not sure about this one. Check it, or sign again.' : '',
-          }));
-          react(lowConfidence ? 'retry' : reactionForAnswer(checkAnswer(text, round.letter)));
+          setNotices((n) => ({ ...n, [signingCategory.id]: '' }));
+          react(reactionForAnswer(checkAnswer(text, round.letter)));
           closeSigning();
         }}
         onUseKeyboard={(reason) => {
