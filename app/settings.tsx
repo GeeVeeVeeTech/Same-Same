@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -38,6 +39,7 @@ function Toggle({ field, label, detail }: { field: ToggleKey; label: string; det
 }
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const toggleLetter = useGameStore((s) => s.toggleLetter);
@@ -95,6 +97,12 @@ export default function SettingsScreen() {
           {MODE_TEXT[signSpeakMode]}
         </Body>
         <Toggle field="useMockAsl" label="Use mock service" detail="Fake sign recognition, with no camera clip sent anywhere. For development and demos." />
+      </View>
+
+      <View style={styles.section}>
+        <Heading>Learn to play</Heading>
+        <Body muted>How to play, signing to the camera, fingerspelling, and a practice round with no timer.</Body>
+        <Button label="Open Learn to play" variant="secondary" onPress={() => router.push('/learn?replay=1')} />
       </View>
 
       <Button label="Reset to defaults" variant="secondary" onPress={resetSettings} />

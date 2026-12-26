@@ -20,17 +20,20 @@ interface CategoryRowProps {
   onRequestSign: (categoryId: string) => void;
   /** Fired when the player leaves the text field, with the answer's status. */
   onCommit?: (categoryId: string, status: AnswerStatus) => void;
+  /** Learn to play: draw a ring around the Sign button or the Type / Sign switch. */
+  highlight?: 'sign' | 'mode';
 }
 
 function CategoryRowInner({
   index, category, letter, answer, mode, notice,
-  onChangeAnswer, onChangeMode, onRequestSign, onCommit,
+  onChangeAnswer, onChangeMode, onRequestSign, onCommit, highlight,
 }: CategoryRowProps) {
   const { colors, stroke } = useTheme();
   const status = checkAnswer(answer, letter);
   const statusText =
     status === 'valid' ? `✓ Starts with ${letter}` : status === 'wrong-letter' ? `✗ Must start with ${letter}` : '';
   const statusColor = status === 'valid' ? colors.success : colors.danger;
+  const ring = { borderColor: colors.primary, borderWidth: 4, borderRadius: RADIUS + 6, padding: 4 };
 
   return (
     <View
@@ -42,7 +45,9 @@ function CategoryRowInner({
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
           {index + 1}. {category.text}
         </Text>
-        <InputModeToggle value={mode} onChange={(m) => onChangeMode(category.id, m)} context={category.text} />
+        <View style={highlight === 'mode' ? ring : null}>
+          <InputModeToggle value={mode} onChange={(m) => onChangeMode(category.id, m)} context={category.text} />
+        </View>
       </View>
 
       {mode === 'keyboard' ? (
@@ -64,11 +69,13 @@ function CategoryRowInner({
           <Text style={[styles.signed, { color: answer ? colors.text : colors.textMuted }]} numberOfLines={2}>
             {answer || 'No answer yet'}
           </Text>
-          <Button
-            label={answer ? 'Sign again' : 'Sign answer'}
-            hint={`Opens the camera to sign your answer for ${category.text}`}
-            onPress={() => onRequestSign(category.id)}
-          />
+          <View style={highlight === 'sign' ? ring : null}>
+            <Button
+              label={answer ? 'Sign again' : 'Sign answer'}
+              hint={`Opens the camera to sign your answer for ${category.text}`}
+              onPress={() => onRequestSign(category.id)}
+            />
+          </View>
         </View>
       )}
 

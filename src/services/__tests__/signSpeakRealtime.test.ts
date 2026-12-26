@@ -211,14 +211,14 @@ describe('realtime session', () => {
     t.session.close();
   });
 
-  it('uses the text received so far when the final text never comes', async () => {
+  it('never scores interim text: with no done event the attempt ends empty', async () => {
     const t = setup({ timeouts: { finishMs: 2_000 } });
     await settle();
     t.emit({ type: 'session.admitted' });
     t.emit(delta('item_1', 'Bear'));
     t.session.finish();
     jest.advanceTimersByTime(2_000);
-    expect(t.results).toEqual([{ text: 'Bear', confidence: undefined }]);
+    expect(t.results).toEqual([{ text: '', confidence: undefined }]);
     t.session.close();
   });
 

@@ -1,10 +1,15 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { useAuth } from '@/auth';
 import { Button } from '@/components/Button';
 import { Mascot, MascotWatermark, mascotForScore } from '@/components/Mascot';
-import { Heading, Screen } from '@/components/Screen';
+import { DailyAnswerList } from '@/components/DailyAnswerList';
+import { Body, Heading, Screen } from '@/components/Screen';
+import { SignInPrompt } from '@/components/SignInPrompt';
+import { rankText } from '@/daily/text';
+import { dailyAnswersFrom, submitDaily } from '@/services/daily';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
@@ -16,6 +21,30 @@ export default function ResultsScreen() {
   const finishReason = useGameStore((s) => s.finishReason);
   const prepareRound = useGameStore((s) => s.prepareRound);
   const abandonRound = useGameStore((s) => s.abandonRound);
+  const status = useGameStore((s) => s.status);
+
+  const mode = useGameStore((s) => s.mode);
+  const dailyScored = useGameStore((s) => s.dailyScored);
+  const submission = useGameStore((s) => s.dailySubmission);
+  const setDailySubmission = useGameStore((s) => s.setDailySubmission);
+  const auth = useAuth();
+
+  // A scored Daily Letter round is sent once; the server works out the score.
+  // The store remembers that it was sent, so coming back to this screen does not send it again.
+  const daily = mode === 'daily';
+  const shouldSend = daily && dailyScored && auth.status === 'signed-in' && status === 'finished';
+  useEffect(() => {
+    if (!shouldSend || submission !== null) return;
+    const state = useGameStore.getState();
+    if (state.dailySubmission !== null || !state.round || !state.dailyDate) return;
+    const { round: played, dailyDate: date } = state;
+    setDailySubmission({ state: 'sending' });
+    void submitDaily(date, dailyAnswersFrom(played, state.answers, state.inputModes)).then((sent) => {
+      // Ignore the reply if the player has moved on to another round.
+      if (useGameStore.getState().round !== played) return;
+      setDailySubmission(sent.ok ? { state: 'done', outcome: sent.data } : { state: 'failed', code: sent.code, message: sent.message });
+    });
+  }, [shouldSend, submission, setDailySubmission]);
 
   const [missingAtMount] = useState(() => !round || !result);
   if (missingAtMount) return <Redirect href="/" />;
@@ -23,6 +52,72 @@ export default function ResultsScreen() {
 
   const timeUp = finishReason === 'time-up';
   const max = round.categories.length;
+  const outcome = submission?.state === 'done' ? submission.outcome : null;
+  const goHome = () => {
+    router.dismissTo('/');
+    abandonRound();
+  };
+
+  if (daily && shouldSend) {
+    // Refused for good: sending again would get the same answer.
+    const settled = submission?.state === 'failed' && (submission.code === 'already_played' || submission.code === 'day_closed');
+    return (
+      <Screen>
+        <View
+          accessible
+          accessibilityRole="alert"
+          style={[styles.banner, { backgroundColor: timeUp ? colors.danger : colors.primary }]}>
+          <Text style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
+            {timeUp ? "⏱ Time's up!" : 'Daily Letter finished'}
+          </Text>
+        </View>
+
+        {outcome ? (
+          <>
+            <View style={styles.hero}>
+              <Mascot state={mascotForScore(outcome.answers.filter((a) => a.accepted).length, max)} size={200} animated />
+            </View>
+            <View
+              accessible
+              accessibilityLabel={`Score: ${outcome.score} points, letter ${round.letter}. ${rankText(outcome.rank ?? outcome.players, outcome.players)} so far.`}
+              style={[styles.scoreCard, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
+              <Text style={[styles.score, { color: colors.text }]}>{outcome.score}</Text>
+              <Text style={[styles.scoreLabel, { color: colors.textMuted }]}>
+                Letter {round.letter}
+                {outcome.rank !== null ? ` · ${rankText(outcome.rank, outcome.players)} so far` : ''}
+              </Text>
+            </View>
+            <Body muted>
+              This score is provisional. Answers are worth more the fewer players share them, so it can change as more people
+              play. It settles when the day ends (UTC).
+            </Body>
+            <Heading>Your answers</Heading>
+            <DailyAnswerList round={round} answers={outcome.answers} players={outcome.players} />
+          </>
+        ) : submission?.state === 'failed' ? (
+          <View style={styles.list}>
+            <Body accessibilityRole="alert">
+              {submission.code === 'already_played'
+                ? 'You had already played today, so this round does not change your score.'
+                : submission.code === 'day_closed'
+                  ? 'That day ended before your answers arrived, so this round was not scored.'
+                  : `Your answers were not sent: ${submission.message}`}
+            </Body>
+            {!settled ? <Button label="Send again" onPress={() => setDailySubmission(null)} /> : null}
+          </View>
+        ) : (
+          <View style={styles.list}>
+            <ActivityIndicator accessibilityLabel="Sending your answers" color={colors.text} />
+            <Body style={styles.centerText}>Sending your answers…</Body>
+          </View>
+        )}
+
+        {outcome || settled ? <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} /> : null}
+        <Button label="Home" variant="secondary" onPress={goHome} />
+        <MascotWatermark />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -74,21 +169,26 @@ export default function ResultsScreen() {
         })}
       </View>
 
-      <Button
-        label="Play again"
-        onPress={() => {
-          prepareRound();
-          router.replace('/setup');
-        }}
-      />
-      <Button
-        label="Home"
-        variant="secondary"
-        onPress={() => {
-          router.dismissTo('/');
-          abandonRound();
-        }}
-      />
+      {daily ? (
+        <>
+          <Body muted>
+            {auth.status === 'loading'
+              ? 'Checking your account…'
+              : 'This Daily Letter round was unscored, so it is not on the leaderboard. Above is one point for each answer that starts with the letter.'}
+          </Body>
+          {auth.status === 'signed-out' ? <SignInPrompt feature="A leaderboard score" /> : null}
+          {auth.status === 'signed-in' ? <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} /> : null}
+        </>
+      ) : (
+        <Button
+          label="Play again"
+          onPress={() => {
+            prepareRound();
+            router.replace('/setup');
+          }}
+        />
+      )}
+      <Button label="Home" variant="secondary" onPress={goHome} />
       <MascotWatermark />
     </Screen>
   );
@@ -103,6 +203,7 @@ const styles = StyleSheet.create({
   scoreMax: { fontSize: 32, fontWeight: '700' },
   scoreLabel: { fontSize: 18, fontWeight: '700' },
   list: { gap: SPACE.sm },
+  centerText: { textAlign: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, borderRadius: RADIUS, padding: SPACE.md },
   mark: { fontSize: 26, fontWeight: '900', width: 28, textAlign: 'center' },
   itemText: { flex: 1 },

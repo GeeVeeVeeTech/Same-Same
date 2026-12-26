@@ -272,7 +272,7 @@ export function withCors(
         headers: {
           'Access-Control-Allow-Origin': allowOrigin,
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': `Content-Type, ${APP_TOKEN_HEADER}`,
+          'Access-Control-Allow-Headers': `Content-Type, Authorization, ${APP_TOKEN_HEADER}`,
           'Access-Control-Max-Age': '600',
           Vary: 'Origin',
         },

@@ -58,6 +58,10 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_SIGN_SPEAK_MODEL` | App | Optional. Model for clip upload only. Default `iris.5.glance`. |
 | `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` | App | Optional. Set to `1` to use clip upload instead of realtime sessions (the fallback). |
 | `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. `*` stands for the start of a host name (`https://*.on.expo.app` allows Expo tunnel addresses); use a wildcard on a development deployment only. On EAS Hosting, setting it at all opens the proxy to every web origin (see below), so leave it unset in production. |
+| `EXPO_PUBLIC_SUPABASE_URL` | App | Optional. Supabase project address. With it or the key unset, the game runs signed out. |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | App | Optional. Supabase publishable key (public). `EXPO_PUBLIC_SUPABASE_ANON_KEY` is read as a fallback. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by `/api/account/delete`. Never bundled into the app. |
+| `EXPO_PUBLIC_API_BASE_URL` | App | Optional. Server that hosts the API routes, when it is not the Sign-Speak proxy's. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -165,6 +169,147 @@ The three clip-upload routes above stay until realtime has been proven on device
 
 To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKEN` and the matching `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
 
+## Learn to play (first-run onboarding)
+
+A guided walkthrough over a demo of the real play screen (letter B, three categories, the clock stopped). The screen is `app/learn.tsx`, the captions are in `src/learn/content.ts` and the step rules are in `src/learn/walkthrough.ts`.
+
+1. **Coach marks:** each part of the play screen is lit in turn with a short caption: the letter, the categories, the timer, the Sign button, the Type switch, and Finish round.
+2. **One signed word:** the player taps Sign answer on the first category and signs one word. This uses the real recognition path, so it spends Sign-Speak seconds like any answer.
+3. **Auto-submit:** the answer lands in the category, accepted or rejected by the same rules as a real round (confidence floor, round letter). A rejected read can be retried, up to three attempts in all (`MAX_SIGN_ATTEMPTS`). The player can also continue without signing.
+4. **The rest of a round:** "repeat, then Finish round", while the demo timer runs to 0:00 to show the round ending by itself. With reduce motion on, the timer jumps to 0:00.
+5. **Finish:** back to the home screen.
+
+Skip is on every step. The one picture is in `assets/learn/` (a placeholder; see `assets/learn/README.md`).
+
+When it shows (`src/learn/gating.ts`):
+
+- **New account:** shown while `profiles.onboarding_completed_at` is null.
+- **Returning player on a new install:** not shown. The mark is on the profile, and it is copied to the device after sign-in.
+- **Signed out:** offered once on first launch. That is remembered on the device, and copied to the profile on the next sign-in, so making an account later does not show it again.
+- **Finish or Skip** both mark it done. It can be opened again at any time from Settings; a replay changes nothing.
+
+## Accounts (Supabase)
+
+Signing in is optional. The game plays the same signed out. An account is for the leaderboard, hints and saved progress, and screens for those show a sign-in prompt (`SignInPrompt`) when nobody is signed in.
+
+### How it works
+
+- **Providers:** Sign in with Apple and Google, through Supabase Auth.
+  - **Apple on iOS:** the system sheet (`expo-apple-authentication`), then `signInWithIdToken`. No browser.
+  - **Google everywhere, Apple on Android and web:** OAuth in a browser. Phones use an in-app browser session that returns to `same-same://auth/callback`. Web uses a full-page redirect that returns to `/account`.
+- **Session:** kept in the keychain / keystore on phones (`expo-secure-store`, split into parts because some iOS releases refuse values over about 2048 bytes) and in `localStorage` on web.
+- **Profile:** `public.profiles`, one row per user: `id` (the auth user id), `display_name`, `created_at`, `onboarding_completed_at`, `hint_balance`. A database trigger creates the row when the user is created.
+- **Row level security:** a user can read their own row and change `display_name` and `onboarding_completed_at` on it. `hint_balance` has no client UPDATE right; only the server (service role) changes it. Clients cannot insert or delete rows.
+- **Account deletion:** `POST /api/account/delete` (an Expo API route). The app sends its session token, Supabase Auth says whose it is, and that user is deleted with the service role key. Apple requires in-app deletion for apps that create accounts.
+
+Code: `src/auth/` (provider, sign-in flows, storage), `src/services/supabase.ts` (client), `app/account.tsx` (screen), `src/server/accountDelete.ts` (deletion), `supabase/migrations/` (SQL).
+
+### Setup
+
+1. **Apply the migration.** With the Supabase CLI:
+
+   ```bash
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push
+   ```
+
+   Or paste `supabase/migrations/20261223000100_profiles.sql` into the SQL editor in the Supabase dashboard and run it.
+
+2. **Set the app variables** in `.env` (and in the EAS environments used for builds):
+
+   ```bash
+   EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key from Project Settings, API Keys>
+   ```
+
+   Both are public by design.
+
+3. **Set the server key** in each EAS environment the API routes are deployed from. It is a secret: never put it in `.env` files you share, and never give it an `EXPO_PUBLIC_` name.
+
+   ```bash
+   npx eas-cli env:set --name SUPABASE_SERVICE_ROLE_KEY --environment production --environment development --visibility sensitive
+   ```
+
+   Then export and redeploy, because variables are captured at deploy time.
+
+4. **Redirect URLs.** In Supabase, Authentication, URL Configuration, add:
+
+   - `same-same://auth/callback` (phones)
+   - `https://<your-subdomain>.expo.app/account` (hosted web)
+   - `http://localhost:8081/account` (web development)
+
+   Set the Site URL to the hosted web address.
+
+5. **Apple.**
+   - In the Apple Developer portal, turn on the Sign in with Apple capability for the app ID (`com.t3hg33k.same-same`). `app.json` already sets `ios.usesAppleSignIn`.
+   - In Supabase, Authentication, Providers, Apple: enable it and add the bundle ID `com.t3hg33k.same-same` to Client IDs. That is all the iOS app needs.
+   - For Apple on Android and web (the browser flow): create a Services ID and a sign-in key in the Apple Developer portal, add `https://<project-ref>.supabase.co/auth/v1/callback` as its return URL, and enter the Services ID (listed first in Client IDs) and the generated secret in the Apple provider. Apple's secret expires every six months.
+
+6. **Google.**
+   - In Google Cloud, create an OAuth client of type Web application with the authorised redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`.
+   - In Supabase, Authentication, Providers, Google: enable it and enter that client's ID and secret.
+
+7. **Rebuild the development builds.** `expo-secure-store`, `expo-apple-authentication`, `expo-web-browser` and `expo-crypto` are native code, and Sign in with Apple is an entitlement, so builds made before this change cannot sign in.
+
+## Daily Letter
+
+One letter and one set of 12 categories a day, the same for every player, with 3:00 on the clock. The day is the UTC day. Anyone can play; a signed-in player's first play of the day is scored and goes on the leaderboard. Later plays, and plays without an account, are unscored.
+
+### Scoring
+
+- An answer counts if it starts with the day's letter (the same rule as a normal round).
+- **Rarity:** an answer is worth `max(1, round(3 × (1 − share)))` points, where `share` is the fraction of the day's players who gave the same answer for that category. Answers are compared without case, accents, punctuation or a leading "a / an / the".
+- **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. (The app does not report first tries yet, so the multiplier stays at ×1 until the sign streak phase.)
+- **Provisional, then final:** the score shown after a round is provisional, because rarity depends on who else plays. When the day ends, every score is worked out again against everyone who played, and `final_score` and `rank` are stored. Equal scores share a rank (1, 1, 3).
+
+### Nothing is scored on the phone
+
+The app sends only the date and the answers (`POST /api/daily/submit`). The server works out the day's letter and categories itself from the date, checks the answers, scores them against the other players' stored answers, and writes the row with the service role key. Clients have no write access to `daily_scores` (row level security: read your own rows only). One row per player per day is enforced by a unique constraint, so a second submit is refused with `already_played`.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/daily/submit` | signed-in player | Stores the answers, returns the provisional score, rank and per-answer points. |
+| `GET /api/daily/leaderboard?day=today\|yesterday` | signed-in player | Top 50 and the caller's own rank. Today is provisional; yesterday is final. |
+| `POST /api/daily/finalize` | day-end job (`x-cron-secret`) | Recomputes a finished day and stores final scores and ranks. Safe to repeat. |
+
+A day takes entries until 00:10 UTC the next day, so a round started just before midnight still counts. If the day-end job has not run, the first request for yesterday's leaderboard finalizes it.
+
+Code: `src/game/{daily,dailyScoring,rarity,streak}.ts` (rules, shared by app and server), `src/server/daily*.ts` (routes), `app/daily.tsx`, `app/leaderboard.tsx`, `app/results.tsx`, `supabase/functions/finalize-daily/` (day-end job).
+
+The day's round is dealt from `src/data` on both sides, so **the app and the server must ship the same category bank**. Redeploy the server whenever the bank changes, or players on a new app build will have answers dropped for categories the server does not know.
+
+### Setup
+
+1. **Apply the migration** (`supabase/migrations/20261223000200_daily_scores.sql`):
+
+   ```bash
+   npx supabase db push
+   ```
+
+2. **Make a secret for the day-end job** and store it on the server. It never goes in the app.
+
+   ```bash
+   openssl rand -hex 32
+   npx eas-cli env:set --name DAILY_CRON_SECRET --environment production --environment development --visibility sensitive
+   ```
+
+   `SUPABASE_SERVICE_ROLE_KEY` must also be set there (see Accounts). Then export and redeploy.
+
+3. **Deploy the day-end function** and give it the server address and the same secret:
+
+   ```bash
+   npx supabase functions deploy finalize-daily
+   npx supabase secrets set APP_API_URL=https://<your-subdomain>.expo.app DAILY_CRON_SECRET=<the same value>
+   ```
+
+4. **Schedule it** for 00:15 UTC, after the entry window closes. In the Supabase dashboard: Integrations, Cron, create a job with the schedule `15 0 * * *` that calls the Edge Function `finalize-daily` with POST. To finalize an earlier day by hand, call the function with the body `{ "date": "YYYY-MM-DD" }`.
+
+### Known limits
+
+- **No dictionary.** A made-up word that starts with the letter is accepted, and because nobody else gives it, it earns the top rarity score. Typed nonsense can therefore beat real answers. This needs answer validation (word lists or review) before the leaderboard means much.
+- **The clock is not enforced by the server.** A modified app could take longer than 3:00, and `method` / `firstTry` are reported by the app.
+- Today's board is recomputed from every entry on each request. That is fine for hundreds of players a day; beyond that it needs caching.
+
 ## Architecture
 
 ```
@@ -233,7 +378,8 @@ How a realtime session runs:
 Things Sign-Speak's docs do not specify for clip upload, where the app makes its own choice. Each is marked in the code:
 
 - **Polling interval and timeout.** The app polls every second and gives up after 45 seconds. On timeout it asks Sign-Speak to cancel the job.
-- **Low confidence.** Sign-Speak returns a 0 to 1 score that it describes as "not a calibrated probability". The app treats anything under 0.6 as low (`LOW_CONFIDENCE_THRESHOLD`). This number needs tuning on real clips.
+- **Confidence floor.** Sign-Speak returns a 0 to 1 score that it describes as "not a calibrated probability". A read under 0.65 (`CONFIDENCE_FLOOR` in `src/game/signedAnswer.ts`) is not used: the player sees "Didn't catch that" with Try again and Type instead. This number needs tuning on real play.
+- **Signed answers.** Only the final text of an attempt (`slr.transcript.done`) can become an answer; interim text is a live preview. The final text is normalized (lowercase, punctuation stripped, repeated words collapsed, fingerspelled letters joined) and must start with the round letter. See `judgeSignedAnswer`.
 - **Video format.** iOS records `.mov` and Android records `.mp4`. The docs only show MP4. If Sign-Speak cannot read a clip, the app reports it and offers typing.
 - **Single words and fingerspelling.** The API has no single-word or fingerspelling output mode, and the docs do not mention fingerspelling. It often wraps the answer in a phrase ("The car." for "car") or returns spelled letters ("C-A-R"). The app handles this in two parts, both in `src/game/signedAnswer.ts`:
   - A `hint` on the request says the signer is giving a one or two word answer starting with the round letter, possibly fingerspelled, and asks for only those words.

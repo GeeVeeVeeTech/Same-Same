@@ -38,8 +38,10 @@ export interface TranscriptView {
   finalText: string;
   /** Text that may still change. */
   interimText: string;
-  /** Everything, in order: what would be submitted now. */
+  /** Everything, in order. A live preview: it includes text that may still change. */
   text: string;
+  /** Text from done events only: the final model's read. This is what gets scored. */
+  doneText: string;
 }
 
 interface Segment {
@@ -56,7 +58,7 @@ interface Item {
   done: boolean;
 }
 
-export const EMPTY_TRANSCRIPT: TranscriptView = { finalText: '', interimText: '', text: '' };
+export const EMPTY_TRANSCRIPT: TranscriptView = { finalText: '', interimText: '', text: '', doneText: '' };
 
 const join = (parts: string[]) => parts.map((p) => p.trim()).filter(Boolean).join(' ');
 
@@ -126,17 +128,20 @@ export class RealtimeTranscript {
     const finals: string[] = [];
     const interim: string[] = [];
     const all: string[] = [];
+    const done: string[] = [];
     for (const item of this.items.values()) {
       if (item.segments) {
         for (const segment of item.segments) {
           (segment.final || item.done ? finals : interim).push(segment.text);
           all.push(segment.text);
+          if (item.done) done.push(segment.text);
         }
       } else {
         (item.done ? finals : interim).push(item.text);
         all.push(item.text);
+        if (item.done) done.push(item.text);
       }
     }
-    return { finalText: join(finals), interimText: join(interim), text: join(all) };
+    return { finalText: join(finals), interimText: join(interim), text: join(all), doneText: join(done) };
   }
 }

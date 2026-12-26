@@ -1,9 +1,9 @@
+import { belowConfidenceFloor } from '@/game/signedAnswer';
 import {
   SignSpeakError,
   createProxySignSpeakClient,
   createSignSpeakClient,
   describeSignSpeakError,
-  isLowConfidence,
 } from '../signSpeak';
 import { chooseSignSpeakMode, getSignSpeakService } from '../index';
 import { createMockSignSpeak } from '../signSpeakMock';
@@ -150,12 +150,6 @@ describe('Sign-Speak client', () => {
 });
 
 describe('helpers', () => {
-  it('flags low confidence only when a score is present', () => {
-    expect(isLowConfidence({ text: 'a', confidence: 0.3 })).toBe(true);
-    expect(isLowConfidence({ text: 'a', confidence: 0.9 })).toBe(false);
-    expect(isLowConfidence({ text: 'a' })).toBe(false);
-  });
-
   it('describes errors in plain language', () => {
     expect(describeSignSpeakError(new SignSpeakError('network', 'x'))).toMatch(/connection/i);
     expect(describeSignSpeakError(new Error('boom'))).toMatch(/problem/i);
@@ -168,7 +162,7 @@ describe('mock service', () => {
     const results = [];
     for (let i = 0; i < 4; i++) results.push(await mock.recognize({ uri: 'x' }));
     expect(results[0]).toEqual({ text: 'bear', confidence: 0.92 });
-    expect(isLowConfidence(results[3])).toBe(true);
+    expect(belowConfidenceFloor(results[3].confidence)).toBe(true);
   });
 
   it('can fail and can be aborted', async () => {

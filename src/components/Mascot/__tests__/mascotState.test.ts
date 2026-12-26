@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { isLowConfidence } from '@/services/signSpeak';
+import { belowConfidenceFloor } from '@/game/signedAnswer';
 
 import {
   ALERT_AT_SECONDS,
@@ -54,9 +54,9 @@ describe('mascot reactions', () => {
     expect(mascotForRecognition({ kind: 'failed' })).toBe('retry');
   });
 
-  it('agrees with the service confidence threshold', () => {
+  it('agrees with the confidence floor', () => {
     const outcome = (confidence?: number) =>
-      mascotForRecognition({ kind: 'recognized', lowConfidence: isLowConfidence({ text: 'bear', confidence }) });
+      mascotForRecognition({ kind: 'recognized', lowConfidence: belowConfidenceFloor(confidence) });
     expect(outcome(0.9)).toBe('success');
     expect(outcome(0.3)).toBe('retry');
     expect(outcome(undefined)).toBe('success');
