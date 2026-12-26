@@ -29,7 +29,7 @@ Then open the app in a development build, an iOS simulator or an Android emulato
 npx expo run:ios        # or: npx expo run:android   (builds locally; needs Xcode or Android Studio)
 ```
 
-A cloud build (`npx eas-cli@latest build --profile development`) also works, but this project has no `eas.json` or `expo-dev-client` yet; `npx eas-cli@latest build:configure` and `npx expo install expo-dev-client` set those up.
+A cloud build (`npx eas-cli@latest build --profile development`) also works; `eas.json` and `expo-dev-client` are already set up.
 
 The web version needs no build: `npx expo start --web`.
 
@@ -199,7 +199,7 @@ Signing in is optional. The game plays the same signed out. An account is for th
   - **Google everywhere, Apple on Android and web:** OAuth in a browser. Phones use an in-app browser session that returns to `same-same://auth/callback`. Web uses a full-page redirect that returns to `/account`.
 - **Session:** kept in the keychain / keystore on phones (`expo-secure-store`, split into parts because some iOS releases refuse values over about 2048 bytes) and in `localStorage` on web.
 - **Profile:** `public.profiles`, one row per user: `id` (the auth user id), `display_name`, `created_at`, `onboarding_completed_at`, `hint_balance`. A database trigger creates the row when the user is created.
-- **Row level security:** a user can read their own row and change `display_name` and `onboarding_completed_at` on it. `hint_balance` has no client UPDATE right; only the server (service role) changes it. Clients cannot insert or delete rows.
+- **Row level security:** a user can read their own row and change `display_name` and `onboarding_completed_at` on it. `hint_balance` has no client UPDATE right; only the server (service role) changes it (see Hints). Clients cannot insert or delete rows.
 - **Account deletion:** `POST /api/account/delete` (an Expo API route). The app sends its session token, Supabase Auth says whose it is, and that user is deleted with the service role key. Apple requires in-app deletion for apps that create accounts.
 
 Code: `src/auth/` (provider, sign-in flows, storage), `src/services/supabase.ts` (client), `app/account.tsx` (screen), `src/server/accountDelete.ts` (deletion), `supabase/migrations/` (SQL).
@@ -259,7 +259,7 @@ One letter and one set of 12 categories a day, the same for every player, with 3
 
 - An answer counts if it starts with the day's letter (the same rule as a normal round).
 - **Rarity:** an answer is worth `max(1, round(3 × (1 − share)))` points, where `share` is the fraction of the day's players who gave the same answer for that category. Answers are compared without case, accents, punctuation or a leading "a / an / the".
-- **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. (The app does not report first tries yet, so the multiplier stays at ×1 until the sign streak phase.)
+- **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. Answers count in the order they were given. A typed answer, a hint, a rejected read, pressing Redo after something was recognized, or signing a category a second time ends the streak. The play screen shows the streak from 2 in a row.
 - **Provisional, then final:** the score shown after a round is provisional, because rarity depends on who else plays. When the day ends, every score is worked out again against everyone who played, and `final_score` and `rank` are stored. Equal scores share a rank (1, 1, 3).
 
 ### Nothing is scored on the phone
@@ -274,7 +274,7 @@ The app sends only the date and the answers (`POST /api/daily/submit`). The serv
 
 A day takes entries until 00:10 UTC the next day, so a round started just before midnight still counts. If the day-end job has not run, the first request for yesterday's leaderboard finalizes it.
 
-Code: `src/game/{daily,dailyScoring,rarity,streak}.ts` (rules, shared by app and server), `src/server/daily*.ts` (routes), `app/daily.tsx`, `app/leaderboard.tsx`, `app/results.tsx`, `supabase/functions/finalize-daily/` (day-end job).
+Code: `src/game/{daily,dailyScoring,rarity,streak,answerLog}.ts` (rules, shared by app and server), `src/server/daily*.ts` (routes), `app/daily.tsx`, `app/leaderboard.tsx`, `app/results.tsx`, `supabase/functions/finalize-daily/` (day-end job).
 
 The day's round is dealt from `src/data` on both sides, so **the app and the server must ship the same category bank**. Redeploy the server whenever the bank changes, or players on a new app build will have answers dropped for categories the server does not know.
 
@@ -307,8 +307,33 @@ The day's round is dealt from `src/data` on both sides, so **the app and the ser
 ### Known limits
 
 - **No dictionary.** A made-up word that starts with the letter is accepted, and because nobody else gives it, it earns the top rarity score. Typed nonsense can therefore beat real answers. This needs answer validation (word lists or review) before the leaderboard means much.
-- **The clock is not enforced by the server.** A modified app could take longer than 3:00, and `method` / `firstTry` are reported by the app.
+- **The clock is not enforced by the server.** A modified app could take longer than 3:00, and `method` / `firstTry` and the order of the answers are reported by the app, so a modified app could claim a sign streak it did not earn.
 - Today's board is recomputed from every entry on each request. That is fine for hundreds of players a day; beyond that it needs caching.
+
+## Hints
+
+A signed-in player can spend a hint to have an example answer filled in for a category. The Hint button is on every category that has no valid answer yet.
+
+- **Where:** classic rounds, and Daily Letter plays that are not scored. Never in a scored Daily Letter round, so hints cannot buy leaderboard points.
+- **Balance:** `profiles.hint_balance`. Every account starts with 3, and each scored Daily Letter play earns 1 (up to 99). Purchases are not built.
+- **Cost:** one hint per answer. A hinted answer scores like any other in a classic round, is marked "hint" on the results screen, and ends a sign streak.
+- **Answers:** a pre-written list, `src/data/hintAnswers.json`: one example answer per category and letter, or `null` where there is no well-known one. When the list has none, the player is told and nothing is spent. `src/data/__tests__/hintAnswers.test.ts` checks the list against the category bank. **Add answers there whenever a category is added.**
+
+### Nothing is spent on the phone
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/hints/spend` | signed-in player | Body `{ categoryId, letter }`. Takes one hint and returns `{ answer, balance }`. |
+
+The server looks the answer up, then takes the hint with one SQL statement (`spend_hint`) that only succeeds when the balance is above zero. The app has no write access to `hint_balance`. The answer list is imported by the API route only, so it is not inside the app.
+
+To keep hints out of scored play, the server refuses a hint for the letter and a category of an open Daily Letter day until the player has an entry for that day (`daily_in_play`). The play screen also hides the Hint button in a scored round.
+
+Code: `src/game/hints.ts`, `src/server/{hints,hintStore,hintRoutes}.ts`, `src/services/hints.ts`, `app/api/hints/spend+api.ts`, `supabase/migrations/20261226000100_hints.sql`.
+
+### Setup
+
+Apply the migration (`npx supabase db push`), then export and redeploy the server. The migration gives every existing account the 3 starter hints.
 
 ## Architecture
 

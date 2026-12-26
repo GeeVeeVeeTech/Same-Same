@@ -6,6 +6,7 @@ import { appleNativeAvailable, useAuth, type SignInResult } from '@/auth';
 import { Button } from '@/components/Button';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { confirm } from '@/confirm';
+import { HINTS_PER_SCORED_DAILY } from '@/game';
 import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
 
 /**
@@ -138,7 +139,10 @@ export default function AccountScreen() {
             disabled={busy || name.trim() === '' || name.trim() === auth.profile.displayName}
             onPress={() => void save(() => auth.updateDisplayName(name), 'Name saved.')}
           />
-          <Body muted>Hints: {auth.profile.hintBalance}</Body>
+          <Body muted>
+            Hints: {auth.profile.hintBalance}. A hint fills in an answer in a classic round. You earn {HINTS_PER_SCORED_DAILY} for each
+            scored Daily Letter.
+          </Body>
         </View>
       ) : null}
 

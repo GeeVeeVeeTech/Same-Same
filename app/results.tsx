@@ -9,6 +9,7 @@ import { DailyAnswerList } from '@/components/DailyAnswerList';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { rankText } from '@/daily/text';
+import { answerSource, liveStreak } from '@/game';
 import { dailyAnswersFrom, submitDaily } from '@/services/daily';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
@@ -27,7 +28,10 @@ export default function ResultsScreen() {
   const dailyScored = useGameStore((s) => s.dailyScored);
   const submission = useGameStore((s) => s.dailySubmission);
   const setDailySubmission = useGameStore((s) => s.setDailySubmission);
+  const answerSheet = useGameStore((s) => s.answers);
+  const answerLog = useGameStore((s) => s.answerLog);
   const auth = useAuth();
+  const refreshProfile = auth.refreshProfile;
 
   // A scored Daily Letter round is sent once; the server works out the score.
   // The store remembers that it was sent, so coming back to this screen does not send it again.
@@ -39,12 +43,14 @@ export default function ResultsScreen() {
     if (state.dailySubmission !== null || !state.round || !state.dailyDate) return;
     const { round: played, dailyDate: date } = state;
     setDailySubmission({ state: 'sending' });
-    void submitDaily(date, dailyAnswersFrom(played, state.answers, state.inputModes)).then((sent) => {
+    void submitDaily(date, dailyAnswersFrom(played, state.answers, state.answerLog)).then((sent) => {
       // Ignore the reply if the player has moved on to another round.
       if (useGameStore.getState().round !== played) return;
       setDailySubmission(sent.ok ? { state: 'done', outcome: sent.data } : { state: 'failed', code: sent.code, message: sent.message });
+      // A scored play earns a hint: read the new balance.
+      if (sent.ok && (sent.data.hintsEarned ?? 0) > 0) void refreshProfile();
     });
-  }, [shouldSend, submission, setDailySubmission]);
+  }, [shouldSend, submission, setDailySubmission, refreshProfile]);
 
   const [missingAtMount] = useState(() => !round || !result);
   if (missingAtMount) return <Redirect href="/" />;
@@ -53,6 +59,7 @@ export default function ResultsScreen() {
   const timeUp = finishReason === 'time-up';
   const max = round.categories.length;
   const outcome = submission?.state === 'done' ? submission.outcome : null;
+  const bestStreak = liveStreak(answerLog, round, answerSheet).max;
   const goHome = () => {
     router.dismissTo('/');
     abandonRound();
@@ -91,6 +98,15 @@ export default function ResultsScreen() {
               This score is provisional. Answers are worth more the fewer players share them, so it can change as more people
               play. It settles when the day ends (UTC).
             </Body>
+            {outcome.streakMax >= 2 ? (
+              <Body>🤟 Best sign streak: {outcome.streakMax} in a row.</Body>
+            ) : null}
+            {(outcome.hintsEarned ?? 0) > 0 ? (
+              <Body>
+                You earned {outcome.hintsEarned === 1 ? '1 hint' : `${outcome.hintsEarned} hints`} for playing today. Hints fill in an answer
+                in classic rounds.
+              </Body>
+            ) : null}
             <Heading>Your answers</Heading>
             <DailyAnswerList round={round} answers={outcome.answers} players={outcome.players} />
           </>
@@ -146,17 +162,20 @@ export default function ResultsScreen() {
         <Text style={[styles.scoreLabel, { color: colors.textMuted }]}>Letter {round.letter}</Text>
       </View>
 
+      {bestStreak >= 2 ? <Body>🤟 Best sign streak: {bestStreak} in a row.</Body> : null}
+
       <Heading>Your answers</Heading>
       <View style={styles.list}>
         {round.categories.map((category, i) => {
           const scored = result.answers[i];
           const valid = scored.status === 'valid';
-          const detail = valid ? '+1' : scored.status === 'empty' ? 'No answer' : `Does not start with ${round.letter}`;
+          const hinted = valid && answerSource(answerLog, category.id) === 'hint';
+          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : `Does not start with ${round.letter}`;
           return (
             <View
               key={category.id}
               accessible
-              accessibilityLabel={`${category.text}: ${scored.answer || 'no answer'}. ${valid ? 'One point' : detail}.`}
+              accessibilityLabel={`${category.text}: ${scored.answer || 'no answer'}. ${valid ? (hinted ? 'One point, from a hint' : 'One point') : detail}.`}
               style={[styles.item, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
               <Text style={[styles.mark, { color: valid ? colors.success : colors.danger }]}>{valid ? '✓' : '✗'}</Text>
               <View style={styles.itemText}>

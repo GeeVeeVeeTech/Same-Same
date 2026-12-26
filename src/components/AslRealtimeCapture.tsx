@@ -69,7 +69,7 @@ const MAX_SIGNING_SECONDS = DEFAULT_REALTIME_TIMEOUTS.maxSigningMs / 1000;
  * background, and when it is connected with nothing being signed.
  */
 export function AslRealtimeBody({
-  mint, categoryText, letter, remainingSeconds, untimed, onAccept, onRejected, onUseKeyboard, onClose,
+  mint, categoryText, letter, remainingSeconds, untimed, onAccept, onRejected, onSignMiss, onUseKeyboard, onClose,
   onRecognizingChange, onRecognitionOutcome,
 }: AslCaptureProps & { mint: MintClientSecret }) {
   const { colors, stroke } = useTheme();
@@ -83,9 +83,9 @@ export function AslRealtimeBody({
   /** Bumped whenever a start is superseded, so a late camera result is dropped. */
   const run = useRef(0);
 
-  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept, onRejected });
+  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept, onRejected, onSignMiss });
   useEffect(() => {
-    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept, onRejected };
+    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept, onRejected, onSignMiss };
   });
 
   /** Hang up and turn the camera off. */
@@ -130,6 +130,7 @@ export function AslRealtimeBody({
           const verdict = judgeSignedAnswer(result, letter);
           if (verdict.kind !== 'accepted') {
             notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
+            notify.current.onSignMiss?.();
             if (notify.current.onRejected) {
               // The caller takes it from here and closes the view: hang up first.
               current.close();
@@ -218,6 +219,9 @@ export function AslRealtimeBody({
   /** Drop the transcript and sign again: on the open session if there is one, otherwise reconnect. */
   const redo = () => {
     haptic('tap');
+    // Starting over after something was recognized uses up the first try. Try again after a
+    // rejected read was already counted, and Redo with nothing recognized costs nothing.
+    if ((phase.name === 'signing' || phase.name === 'finishing') && transcript.text) notify.current.onSignMiss?.();
     setTranscript(EMPTY_TRANSCRIPT);
     notify.current.onRecognizingChange?.(false);
     if (session.current) {

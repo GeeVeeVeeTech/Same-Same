@@ -5,13 +5,18 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { CATEGORY_BANK } from '@/data/categoryBank';
 import {
   DEFAULT_ROUND_CONFIG,
+  EMPTY_ANSWER_LOG,
   basicScorer,
   createRound,
+  recordAnswer,
+  recordSignMiss,
   rerollCategories,
   rerollLetter,
   scoreSolo,
   toggleExcludedLetter,
+  type AnswerLog,
   type AnswerSheet,
+  type AnswerSource,
   type Category,
   type InputMode,
   type PlayerScore,
@@ -56,6 +61,8 @@ interface GameState {
   status: RoundStatus;
   round: Round | null;
   answers: AnswerSheet;
+  /** How and in what order the answers were given. Drives the sign streak. */
+  answerLog: AnswerLog;
   inputModes: Record<string, InputMode>;
   /** Wall-clock time (ms) the round ends. Set when play starts. */
   endsAt: number | null;
@@ -84,7 +91,10 @@ interface GameState {
   /** Starts the Daily Letter round at once: no setup step, nothing to re-roll. */
   startDaily: (round: Round, date: string, scored: boolean, now?: number) => void;
   setDailySubmission: (submission: DailySubmission | null) => void;
-  setAnswer: (categoryId: string, text: string) => void;
+  /** `source` says how the answer was given. Typing is the default. */
+  setAnswer: (categoryId: string, text: string, source?: AnswerSource) => void;
+  /** A signing attempt for the category ended without an answer (a rejected read, or Redo). */
+  noteSignMiss: (categoryId: string) => void;
   setInputMode: (categoryId: string, mode: InputMode) => void;
   /** Stops the clock, e.g. while the player signs an answer. */
   pauseTimer: (now?: number) => void;
@@ -100,6 +110,7 @@ const CLEARED = {
   status: 'idle' as RoundStatus,
   round: null,
   answers: {},
+  answerLog: EMPTY_ANSWER_LOG,
   inputModes: {},
   endsAt: null,
   pausedRemainingMs: null,
@@ -149,6 +160,7 @@ export const useGameStore = create<GameState>()(
           round: timed,
           status: 'playing',
           answers: {},
+          answerLog: EMPTY_ANSWER_LOG,
           inputModes: Object.fromEntries(timed.categories.map((c) => [c.id, settings.defaultInputMode])),
           endsAt: now + timed.timerSeconds * 1000,
           pausedRemainingMs: null,
@@ -168,8 +180,14 @@ export const useGameStore = create<GameState>()(
           endsAt: now + round.timerSeconds * 1000,
         })),
       setDailySubmission: (dailySubmission) => set((s) => (s.mode === 'daily' ? { dailySubmission } : {})),
-      setAnswer: (categoryId, text) =>
-        set((s) => (s.status === 'playing' ? { answers: { ...s.answers, [categoryId]: text } } : {})),
+      setAnswer: (categoryId, text, source = 'typed') =>
+        set((s) =>
+          s.status === 'playing'
+            ? { answers: { ...s.answers, [categoryId]: text }, answerLog: recordAnswer(s.answerLog, categoryId, text, source) }
+            : {},
+        ),
+      noteSignMiss: (categoryId) =>
+        set((s) => (s.status === 'playing' ? { answerLog: recordSignMiss(s.answerLog, categoryId) } : {})),
       setInputMode: (categoryId, mode) =>
         set((s) => ({ inputModes: { ...s.inputModes, [categoryId]: mode } })),
       pauseTimer: (now = Date.now()) =>

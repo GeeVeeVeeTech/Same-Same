@@ -2,6 +2,7 @@
 import type { StoredDailyAnswer } from '@/game';
 
 import type { DailyRow, DailyStore } from './daily';
+import { grantHints } from './hintStore';
 import { UUID, type SupabaseServer } from './supabaseServer';
 
 const PAGE = 1000;
@@ -78,6 +79,8 @@ export function createSupabaseDailyStore(db: SupabaseServer): DailyStore {
         'Storing final scores',
       );
     },
+
+    grantHints: (userId, amount) => grantHints(db, userId, amount),
 
     async displayNames(userIds) {
       const ids = userIds.filter((id) => UUID.test(id));

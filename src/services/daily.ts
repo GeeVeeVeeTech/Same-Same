@@ -1,5 +1,5 @@
 /** The Daily Letter, from the app's side: send answers, read the leaderboard. Scores always come from the server. */
-import type { AnswerMethod, AnswerSheet, DailyScoredAnswer, InputMode, Round } from '@/game';
+import { answerOrder, answerSource, keepsStreak, type AnswerLog, type AnswerMethod, type AnswerSheet, type DailyScoredAnswer, type Round } from '@/game';
 
 import { apiCall, type ApiResult } from './api';
 
@@ -20,6 +20,8 @@ export interface DailyOutcome {
   rank: number | null;
   players: number;
   answers: DailyScoredAnswer[];
+  /** Hints added to the player's balance for this scored play. */
+  hintsEarned?: number;
 }
 
 export interface DailyLeaderboard {
@@ -34,15 +36,16 @@ export interface DailyLeaderboard {
 export type LeaderboardDay = 'today' | 'yesterday';
 
 /**
- * The answers of a finished round, ready to send. For now they go in category
- * order and none is marked first-try, so the streak multiplier stays at 1x.
+ * The answers of a finished round, ready to send: answered categories in the
+ * order the answers were given, then the blank ones. The server walks the sign
+ * streak in this order.
  */
-export function dailyAnswersFrom(round: Round, answers: AnswerSheet, inputModes: Record<string, InputMode>): DailySubmitAnswer[] {
-  return round.categories.map((category) => ({
-    categoryId: category.id,
-    text: answers[category.id] ?? '',
-    method: inputModes[category.id] === 'asl' ? 'sign' : 'typed',
-    firstTry: false,
+export function dailyAnswersFrom(round: Round, answers: AnswerSheet, log: AnswerLog): DailySubmitAnswer[] {
+  return answerOrder(log, round, answers).map((categoryId) => ({
+    categoryId,
+    text: answers[categoryId] ?? '',
+    method: answerSource(log, categoryId) === 'sign' ? 'sign' : 'typed',
+    firstTry: keepsStreak(log, categoryId, answers, round.letter),
   }));
 }
 
