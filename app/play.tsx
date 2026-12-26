@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
 import { Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
@@ -16,10 +17,11 @@ import {
 } from '@/components/Mascot';
 import { Timer } from '@/components/Timer';
 import { confirm } from '@/confirm';
-import { CRITICAL_PHASE_SECONDS, checkAnswer, spokenTime, type AnswerStatus, type InputMode } from '@/game';
+import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
+import { hintFailureText, spendHint } from '@/services/hints';
 import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
@@ -40,6 +42,11 @@ export default function PlayScreen() {
   const abandonRound = useGameStore((s) => s.abandonRound);
   const pauseTimer = useGameStore((s) => s.pauseTimer);
   const resumeTimer = useGameStore((s) => s.resumeTimer);
+  const answerLog = useGameStore((s) => s.answerLog);
+  const noteSignMiss = useGameStore((s) => s.noteSignMiss);
+  // A scored Daily Letter round: the sign streak multiplies points, and hints are off.
+  const scoredDaily = useGameStore((s) => s.mode === 'daily' && s.dailyScored);
+  const auth = useAuth();
 
   // Opened with no round in play (e.g. a reload on web): go home.
   const [missingAtMount] = useState(() => !round || status !== 'playing');
@@ -51,6 +58,10 @@ export default function PlayScreen() {
   const [warning, setWarning] = useState<number | null>(null);
   const [reaction, setReaction] = useState<MascotReaction | null>(null);
   const [recognizing, setRecognizing] = useState(false);
+  // Hints: the category one is being fetched for, and the balance the server last reported.
+  const [hintFor, setHintFor] = useState<string | null>(null);
+  const [hintBalance, setHintBalance] = useState<number | null>(null);
+  const hintBusy = useRef(false);
   const warningTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -126,12 +137,52 @@ export default function PlayScreen() {
     [react],
   );
 
+  const signedIn = auth.status === 'signed-in';
+  const refreshProfile = auth.refreshProfile;
+  const requestHint = useCallback(
+    (categoryId: string) => {
+      const say = (text: string) => setNotices((n) => ({ ...n, [categoryId]: text }));
+      if (!signedIn) return say('Sign in to use hints. Open Account from the home screen.');
+      const playing = useGameStore.getState().round;
+      if (!playing || hintBusy.current) return;
+      hintBusy.current = true;
+      setHintFor(categoryId);
+      haptic('tap');
+      void spendHint(categoryId, playing.letter)
+        .then((spent) => {
+          const state = useGameStore.getState();
+          // The round ended or changed while the hint was on its way. It was still spent.
+          const current = state.round === playing && state.status === 'playing';
+          if (spent.ok) {
+            setHintBalance(spent.data.balance);
+            void refreshProfile();
+            if (!current) return;
+            setAnswer(categoryId, spent.data.answer, 'hint');
+            say('Filled in by a hint.');
+            react('success');
+          } else if (current) {
+            say(hintFailureText(spent.code, spent.message));
+          }
+        })
+        .finally(() => {
+          hintBusy.current = false;
+          setHintFor(null);
+        });
+    },
+    [signedIn, refreshProfile, setAnswer, react],
+  );
+
   if (missingAtMount) return <Redirect href="/" />;
   if (!round) return null;
 
   const signingCategory = round.categories.find((c) => c.id === signingFor);
 
   const critical = warning !== null && warning <= CRITICAL_PHASE_SECONDS;
+
+  const streak = liveStreak(answerLog, round, answers);
+  const streakText = scoredDaily && streak.multiplier > 1 ? `Sign streak ${streak.streak} · ×${streak.multiplier}` : `Sign streak ${streak.streak}`;
+  const hintsLeft = hintBalance ?? auth.profile?.hintBalance ?? null;
+  const hintLabel = !signedIn || hintsLeft === null ? 'Hint' : `Hint (${hintsLeft} left)`;
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -150,6 +201,15 @@ export default function PlayScreen() {
               <Timer remainingSeconds={remaining} paused={signingFor !== null} />
             </View>
           </View>
+          {streak.streak >= 2 ? (
+            <View
+              accessible
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={`Sign streak: ${streak.streak} in a row${scoredDaily && streak.multiplier > 1 ? `, points times ${streak.multiplier}` : ''}`}
+              style={[styles.streak, { backgroundColor: colors.surface, borderColor: colors.success, borderWidth: stroke }]}>
+              <Text style={[styles.streakText, { color: colors.text }]}>🤟 {streakText}</Text>
+            </View>
+          ) : null}
           {warning !== null ? (
             <View
               accessible
@@ -179,6 +239,9 @@ export default function PlayScreen() {
               onChangeMode={onChangeMode}
               onRequestSign={openSigning}
               onCommit={onCommit}
+              onRequestHint={scoredDaily ? undefined : requestHint}
+              hintLabel={hintLabel}
+              hintBusy={hintFor === category.id}
             />
           ))}
           <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />
@@ -205,11 +268,14 @@ export default function PlayScreen() {
         onClose={closeSigning}
         onRecognizingChange={setRecognizing}
         onRecognitionOutcome={react}
+        onSignMiss={() => {
+          if (signingCategory) noteSignMiss(signingCategory.id);
+        }}
         onAccept={(text) => {
           if (!signingCategory) return;
           // Only a confident read with the round letter gets here. It is submitted at once;
           // then straight back to the list.
-          setAnswer(signingCategory.id, text);
+          setAnswer(signingCategory.id, text, 'sign');
           setNotices((n) => ({ ...n, [signingCategory.id]: '' }));
           react(reactionForAnswer(checkAnswer(text, round.letter)));
           closeSigning();
@@ -233,6 +299,8 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   warning: { borderRadius: RADIUS, borderWidth: 3, padding: SPACE.md, alignItems: 'center' },
   warningText: { fontSize: 20, fontWeight: '800' },
+  streak: { borderRadius: RADIUS, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, alignSelf: 'flex-start' },
+  streakText: { fontSize: 17, fontWeight: '800' },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, fontWeight: '900' },

@@ -18,6 +18,7 @@
  * Storage is behind DailyStore, so the rules are tested without a database.
  */
 import {
+  HINTS_PER_SCORED_DAILY,
   addDays,
   dailyRound,
   isDateString,
@@ -51,6 +52,8 @@ export interface DailyStore {
   insert(date: string, row: Pick<DailyRow, 'userId' | 'answers' | 'provisionalScore' | 'streakMax'>): Promise<'ok' | 'exists'>;
   applyFinals(date: string, finals: { userId: string; finalScore: number; rank: number; streakMax: number }[]): Promise<void>;
   displayNames(userIds: string[]): Promise<Record<string, string>>;
+  /** Adds hints to the player's balance. Optional: without it a scored play earns none. */
+  grantHints?(userId: string, amount: number): Promise<void>;
 }
 
 export interface DailyOptions {
@@ -151,6 +154,16 @@ export function createDailyHandlers(options: DailyOptions) {
         const result = results.get(userId) as DailyResult;
         const stored = await store.insert(date, { userId, answers, provisionalScore: result.score, streakMax: result.streakMax });
         if (stored === 'exists') return fail(409, 'already_played', 'You have already played today\'s letter.');
+        // A scored play earns a hint. The score is saved by now, so a failure here must not fail the submit.
+        let hintsEarned = 0;
+        if (store.grantHints) {
+          try {
+            await store.grantHints(userId, HINTS_PER_SCORED_DAILY);
+            hintsEarned = HINTS_PER_SCORED_DAILY;
+          } catch {
+            // The player keeps their score and misses this hint.
+          }
+        }
         return reply(200, {
           date,
           final: false,
@@ -159,6 +172,7 @@ export function createDailyHandlers(options: DailyOptions) {
           rank: ranks.find((r) => r.userId === userId)?.rank ?? null,
           players: rows.length + 1,
           answers: result.answers,
+          hintsEarned,
         });
       } catch {
         return fail(502, 'upstream_error', 'The score could not be saved. Try again.');

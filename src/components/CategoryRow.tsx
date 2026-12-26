@@ -20,13 +20,19 @@ interface CategoryRowProps {
   onRequestSign: (categoryId: string) => void;
   /** Fired when the player leaves the text field, with the answer's status. */
   onCommit?: (categoryId: string, status: AnswerStatus) => void;
+  /** Shows a Hint button when set. Pressing it asks for an example answer for this category. */
+  onRequestHint?: (categoryId: string) => void;
+  /** The Hint button's label, e.g. "Hint (3 left)". */
+  hintLabel?: string;
+  /** A hint is being fetched for this category. */
+  hintBusy?: boolean;
   /** Learn to play: draw a ring around the Sign button or the Type / Sign switch. */
   highlight?: 'sign' | 'mode';
 }
 
 function CategoryRowInner({
   index, category, letter, answer, mode, notice,
-  onChangeAnswer, onChangeMode, onRequestSign, onCommit, highlight,
+  onChangeAnswer, onChangeMode, onRequestSign, onCommit, onRequestHint, hintLabel, hintBusy, highlight,
 }: CategoryRowProps) {
   const { colors, stroke } = useTheme();
   const status = checkAnswer(answer, letter);
@@ -84,7 +90,21 @@ function CategoryRowInner({
           {statusText}
         </Text>
       ) : null}
-      {notice ? <Text style={[styles.notice, { color: colors.text }]}>{notice}</Text> : null}
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: colors.text }]}>
+          {notice}
+        </Text>
+      ) : null}
+      {/* Offered only while the category has no answer that counts. */}
+      {onRequestHint && status !== 'valid' ? (
+        <Button
+          label={hintBusy ? 'Getting a hint…' : (hintLabel ?? 'Hint')}
+          variant="secondary"
+          disabled={hintBusy}
+          hint={`Uses one hint to fill in an answer for ${category.text}`}
+          onPress={() => onRequestHint(category.id)}
+        />
+      ) : null}
     </View>
   );
 }

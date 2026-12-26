@@ -105,6 +105,37 @@ describe('daily submit', () => {
     expect((await handlers.submit(submit('ann', sheet('one')))).status).toBe(409);
   });
 
+  it('grants a hint for a scored play, and only for a scored play', async () => {
+    const { handlers, store } = setup();
+    const granted: [string, number][] = [];
+    store.grantHints = async (userId, amount) => void granted.push([userId, amount]);
+    const first = await handlers.submit(submit('ann', sheet('one')));
+    expect((await first.json()).hintsEarned).toBe(1);
+    expect((await handlers.submit(submit('ann', sheet('one')))).status).toBe(409);
+    expect(granted).toEqual([['ann', 1]]);
+  });
+
+  it('keeps the score when the hint cannot be granted', async () => {
+    const { handlers, store } = setup();
+    store.grantHints = async () => {
+      throw new Error('database down');
+    };
+    const response = await handlers.submit(submit('ann', sheet('one')));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ score: 1, hintsEarned: 0 });
+    expect(store.days.get(DAY)).toHaveLength(1);
+  });
+
+  it('multiplies points along a sign streak, in the order the answers were given', async () => {
+    const { handlers } = setup();
+    const signed = round.categories.slice(0, 5).map((c) => ({ categoryId: c.id, text: `${L}word`, method: 'sign', firstTry: true }));
+    const body = await (await handlers.submit(submit('ann', signed))).json();
+    expect(body.streakMax).toBe(5);
+    // Alone on the day every answer has rarity 1: 1, 1, 1.5, 1.5, 2.
+    expect(body.answers.slice(0, 5).map((a: { points: number }) => a.points)).toEqual([1, 1, 1.5, 1.5, 2]);
+    expect(body.score).toBe(7);
+  });
+
   it('requires sign-in', async () => {
     const { handlers, store } = setup();
     expect((await handlers.submit(submit(null, sheet('one')))).status).toBe(401);

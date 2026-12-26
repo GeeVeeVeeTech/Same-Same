@@ -42,6 +42,12 @@ export interface AslCaptureProps {
    * recognized text. Learn to play uses this to count attempts.
    */
   onRejected?: (verdict: Exclude<SignedAnswerVerdict, { kind: 'accepted' }>, heard: string) => void;
+  /**
+   * A signing attempt ended without an answer: a read that was not accepted, or the player
+   * started over after something was recognized. Technical failures are not attempts.
+   * The sign streak uses this to tell a first try from a retry.
+   */
+  onSignMiss?: () => void;
   /** Switch this answer to the keyboard. `reason` explains why, when it was not the player's choice. */
   onUseKeyboard: (reason?: string) => void;
   onClose: () => void;
@@ -99,7 +105,7 @@ export function AslCapture(props: AslCaptureProps) {
 }
 
 function AslCaptureBody({
-  categoryText, letter, service, remainingSeconds, untimed, onAccept, onRejected, onUseKeyboard, onClose,
+  categoryText, letter, service, remainingSeconds, untimed, onAccept, onRejected, onSignMiss, onUseKeyboard, onClose,
   onRecognizingChange, onRecognitionOutcome,
 }: AslCaptureProps) {
   const { colors, stroke } = useTheme();
@@ -112,9 +118,9 @@ function AslCaptureBody({
   const [status, setStatus] = useState<RecognitionStatus>('preparing');
   const [elapsed, setElapsed] = useState(0);
 
-  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept, onRejected });
+  const notify = useRef({ onRecognizingChange, onRecognitionOutcome, onAccept, onRejected, onSignMiss });
   useEffect(() => {
-    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept, onRejected };
+    notify.current = { onRecognizingChange, onRecognitionOutcome, onAccept, onRejected, onSignMiss };
   });
 
   // Stop the camera and any request when the sheet closes.
@@ -169,6 +175,7 @@ function AslCaptureBody({
         const verdict = judgeSignedAnswer(result, letter);
         if (verdict.kind !== 'accepted') {
           notify.current.onRecognitionOutcome?.(mascotForRecognition({ kind: 'failed' }));
+          notify.current.onSignMiss?.();
           if (notify.current.onRejected) return notify.current.onRejected(verdict, result.text);
           setPhase({ name: 'error', unclear: true, message: rejectedReadDetail(verdict, letter) });
           return;

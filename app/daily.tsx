@@ -45,7 +45,8 @@ export default function DailyScreen() {
         <Body muted>{today} (UTC)</Body>
         <Body style={styles.center}>
           Everyone gets the same letter and the same {DAILY_CATEGORY_COUNT} categories, with {formatTime(DAILY_TIMER_SECONDS)} on
-          the clock. The fewer players who share your answer, the more it scores.
+          the clock. The fewer players who share your answer, the more it scores. Answers signed on the first try build a streak:
+          ×1.5 from the 3rd in a row, ×2 from the 5th.
         </Body>
       </View>
 
