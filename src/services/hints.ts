@@ -17,7 +17,7 @@ export function hintFailureText(code: string, message: string): string {
     case 'no_hint':
       return 'There is no hint for this one. No hint was used.';
     case 'no_hints':
-      return 'You have no hints left. Play a scored Daily Letter to earn one.';
+      return 'You have no hints left. Play a scored Daily Letter to earn one, or get more from Account.';
     case 'daily_in_play':
       return 'Hints cannot be used for today\'s Daily Letter until you have played it.';
     case 'signed-out':

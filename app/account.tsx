@@ -1,4 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -16,6 +17,7 @@ import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
  * for the leaderboard, hints and saved progress.
  */
 export default function AccountScreen() {
+  const router = useRouter();
   const auth = useAuth();
   const { colors, dark, stroke } = useTheme();
   const [appleNative, setAppleNative] = useState(false);
@@ -143,6 +145,7 @@ export default function AccountScreen() {
             Hints: {auth.profile.hintBalance}. A hint fills in an answer in a classic round. You earn {HINTS_PER_SCORED_DAILY} for each
             scored Daily Letter.
           </Body>
+          <Button label="Get hints" variant="secondary" onPress={() => router.push('/hints')} />
         </View>
       ) : null}
 

@@ -3,6 +3,7 @@ export * from './answers';
 export * from './categories';
 export * from './daily';
 export * from './dailyScoring';
+export * from './hintPacks';
 export * from './hints';
 export * from './letters';
 export * from './rng';
