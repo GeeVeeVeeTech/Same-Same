@@ -5,6 +5,12 @@
     "description": "A word game for everyone at the table. Roll a letter, get a list of categories, and answer each one before the timer runs out. Type your answers or sign them in ASL.",
     "scheme": "same-same",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/26206a42-81b1-453f-85e4-77f98afe6cca"
+    },
     "orientation": "portrait",
     "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,6 +18,7 @@
       "supportsTablet": true,
       "bitcode": false,
       "bundleIdentifier": "com.t3hg33k.same-same",
+      "buildNumber": "5",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -51,6 +58,7 @@
     },
     "android": {
       "package": "com.t3hg33k.samesame",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#00AB93",
         "foregroundImage": "./assets/android-icon-foreground.png",
