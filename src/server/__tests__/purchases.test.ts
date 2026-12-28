@@ -108,12 +108,20 @@ describe('purchase webhook', () => {
   it('ignores other products, other stores and other events', async () => {
     const { handlers, store } = setup();
     expect((await send(handlers, { product_id: 'something_else' })).body.result).toBe('ignored_product');
-    expect((await send(handlers, { store: 'PLAY_STORE' })).body.result).toBe('ignored_store');
+    expect((await send(handlers, { store: 'AMAZON' })).body.result).toBe('ignored_store');
     expect((await send(handlers, { store: 'TEST_STORE' })).body.result).toBe('ignored_store');
     for (const type of ['TEST', 'INITIAL_PURCHASE', 'RENEWAL', 'TRANSFER', '']) {
       expect(await send(handlers, { type })).toEqual({ status: 200, body: { received: true, result: 'ignored_event_type' } });
     }
     expect(store.rows.size).toBe(0);
+  });
+
+  it('credits Google Play purchases, apart from App Store ones with the same transaction id', async () => {
+    const { handlers, store } = setup();
+    expect((await send(handlers, { store: 'PLAY_STORE' })).body.result).toBe('credited');
+    expect((await send(handlers, { store: 'PLAY_STORE' })).body.result).toBe('duplicate');
+    expect((await send(handlers, { store: 'APP_STORE' })).body.result).toBe('credited');
+    expect(store.balances[ANN]).toBe(PACK.hints * 2);
   });
 
   it('credits Test Store purchases only when the server allows them', async () => {

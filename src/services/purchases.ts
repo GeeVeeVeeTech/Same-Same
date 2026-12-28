@@ -1,8 +1,8 @@
 /**
- * Buying hint packs, from the app's side (RevenueCat, iOS only for now).
+ * Buying hint packs, from the app's side (RevenueCat, on iOS and Android).
  *
  * The app only starts a purchase. It never adds hints: RevenueCat checks the
- * purchase with Apple and tells our server (src/server/purchases.ts), which
+ * purchase with the store and tells our server (src/server/purchases.ts), which
  * credits the balance. So after a purchase the app waits for the balance on
  * the profile to go up.
  *
@@ -15,10 +15,25 @@ import Purchases, { type PurchasesPackage } from 'react-native-purchases';
 
 import { HINT_OFFERING_ID, HINT_PACKS, type HintPack } from '@/game';
 
-const IOS_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY?.trim() || undefined;
+/** The RevenueCat public key for a platform: each store has its own. Web has none. */
+export function apiKeyFor(os: string, keys: { ios?: string; android?: string }): string | undefined {
+  const key = os === 'ios' ? keys.ios : os === 'android' ? keys.android : undefined;
+  return key?.trim() || undefined;
+}
 
-/** This build can sell hint packs: iOS, with a RevenueCat key. Android and web: everything here does nothing. */
-export const purchasesAvailable = Platform.OS === 'ios' && IOS_KEY !== undefined;
+const API_KEY = apiKeyFor(Platform.OS, {
+  ios: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY,
+  android: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
+});
+
+/** This build can sell hint packs: iOS or Android, with that store's RevenueCat key. Otherwise everything here does nothing. */
+export const purchasesAvailable = API_KEY !== undefined;
+
+/** Who takes the payment, for the note on the Hints screen. */
+export const paymentNote =
+  Platform.OS === 'android'
+    ? 'Payment is taken by Google through your Google Play account.'
+    : 'Payment is taken by Apple through your App Store account.';
 
 export interface HintOffer extends HintPack {
   /** The price as the store formats it for the player's country, e.g. "$0.99". */
@@ -41,9 +56,9 @@ export function offersFrom(packs: readonly HintPack[], packages: readonly Purcha
 
 /** Starts RevenueCat once. False when this build cannot sell anything, or it could not start. */
 async function configured(): Promise<boolean> {
-  if (!purchasesAvailable || !IOS_KEY) return false;
+  if (!API_KEY) return false;
   try {
-    if (!(await Purchases.isConfigured())) Purchases.configure({ apiKey: IOS_KEY });
+    if (!(await Purchases.isConfigured())) Purchases.configure({ apiKey: API_KEY });
     return true;
   } catch {
     // E.g. Expo Go, which has no store. The Hints screen then reports that packs could not be loaded.

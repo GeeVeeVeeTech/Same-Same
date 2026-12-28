@@ -62,7 +62,8 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | App | Optional. Supabase publishable key (public). `EXPO_PUBLIC_SUPABASE_ANON_KEY` is read as a fallback. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by `/api/account/delete`. Never bundled into the app. |
 | `EXPO_PUBLIC_API_BASE_URL` | App | Optional. Server that hosts the API routes, when it is not the Sign-Speak proxy's. |
-| `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | App | Optional. RevenueCat public iOS key (`appl_...`). Without it, the Hints screen shows no packs to buy. |
+| `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | App | Optional. RevenueCat public iOS key (`appl_...`). Without it, the Hints screen shows no packs to buy on iOS. |
+| `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` | App | Optional. RevenueCat public Android key (`goog_...`). Without it, the Hints screen shows no packs to buy on Android. |
 | `REVENUECAT_WEBHOOK_AUTH` | Server only | The exact `Authorization` header value RevenueCat sends to `/api/purchases/webhook`. Without it the webhook answers 500 and no bought hints are credited. |
 | `REVENUECAT_ALLOW_TEST_STORE` | Server only | Optional. `1` also credits RevenueCat Test Store purchases, which are simulated and free. Development deployments only. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
@@ -340,7 +341,7 @@ Apply the migration (`npx supabase db push`), then export and redeploy the serve
 
 ## Buying hints
 
-Hint packs are consumable in-app purchases, sold on iOS through the App Store with RevenueCat (`react-native-purchases`). Android and web show no packs yet.
+Hint packs are consumable in-app purchases, sold through the App Store on iOS and Google Play on Android with RevenueCat (`react-native-purchases`). Both stores use the same product ids. Web shows no packs.
 
 | Product id | RevenueCat package | Hints |
 | --- | --- | --- |
@@ -352,13 +353,14 @@ The product ids and what each is worth are in `src/game/hintPacks.ts`. Prices ar
 
 ### The app never adds hints
 
-1. RevenueCat is started when the app starts, and its customer follows the account: `logIn(account id)` on sign-in, `logOut()` on sign-out. The Hints screen lists the packages of the `default` offering, and a purchase is made as that customer. Apple takes the payment.
-2. RevenueCat checks the purchase with Apple and posts a `NON_RENEWING_PURCHASE` event to `POST /api/purchases/webhook`.
+1. RevenueCat is started when the app starts, and its customer follows the account: `logIn(account id)` on sign-in, `logOut()` on sign-out. The Hints screen lists the packages of the `default` offering, and a purchase is made as that customer. Apple or Google takes the payment.
+2. RevenueCat checks the purchase with the store and posts a `NON_RENEWING_PURCHASE` event to `POST /api/purchases/webhook`.
 3. The server checks the `Authorization` header against `REVENUECAT_WEBHOOK_AUTH`, looks up what the product is worth, and calls `credit_hint_purchase`, which records the store transaction in `hint_purchases` and adds the hints in one database transaction.
 4. The Hints screen reads the balance every 2 seconds, for up to 30 seconds, until it goes up.
 
 - **Once only:** `hint_purchases` has one row per store transaction, so an event that arrives twice adds nothing the second time. RevenueCat sends an event again (for about 80 minutes) when it does not get a 200.
 - **Refunds:** a `CANCELLATION` event for a hint pack takes its hints back, once, and the balance stops at zero.
+- **Stores:** App Store and Google Play purchases are credited. A transaction is known by its store and transaction id together.
 - **Sandbox:** purchases from TestFlight and sandbox accounts are free and are credited like real ones. They are stored with `environment = 'SANDBOX'`.
 - **Clients:** have no access to `hint_purchases` and cannot run the functions.
 
@@ -366,7 +368,7 @@ Code: `src/services/purchases.ts` (app), `src/server/{purchases,purchaseStore,pu
 
 `react-native-purchases` is held at version 11. Version 12 installs on iOS through Swift Package Manager only, and this app's other native libraries still use CocoaPods.
 
-### Setup
+### Setup (iOS)
 
 1. **App Store Connect.** The Paid Apps agreement must be active, with bank and tax details complete. Under the app, Monetization, In-App Purchases, create three **Consumable** products with the ids above, each with a price, a display name, a description and a review screenshot.
 2. **RevenueCat.** Create a project and add an App Store app with the bundle id `com.t3hg33k.same-same`. Give it an In-App Purchase key from App Store Connect (Users and Access, Integrations, In-App Purchase). Import the three products and put them in the `default` offering as custom packages `hints4`, `hints12` and `hints30`. Do not attach them to an entitlement.
@@ -388,6 +390,22 @@ Code: `src/services/purchases.ts` (app), `src/server/{purchases,purchaseStore,pu
 6. **Webhook.** In RevenueCat, Integrations, Webhooks, add `https://<your-subdomain>.expo.app/api/purchases/webhook` with the authorization header value from step 4, for production and sandbox events. Send a test event: it should be answered 200.
 7. **Refunds.** In App Store Connect, App Information, App Store Server Notifications, set the production and sandbox URLs RevenueCat shows for the app, so RevenueCat hears about refunds.
 8. **Build.** The library is native code, so purchases need a new development or TestFlight build. Buying in TestFlight uses the sandbox and is free.
+
+### Setup (Android)
+
+The webhook, its secret and the migration are shared with iOS, so only the store side is new.
+
+1. **Play Console.** Set up the payments profile. Upload a build that includes `react-native-purchases` to the internal testing track: Play does not let you create products before a build with the billing permission exists. Under Monetize, Products, In-app products, create three products with the ids above, set prices and activate them. Add test accounts under Settings, License testing.
+2. **Service account.** In Google Cloud, enable the Google Play Android Developer API and create a service account with a JSON key. Invite its address in Play Console, Users and permissions, with access to financial data and to manage orders. Google can take up to 36 hours to accept the key.
+3. **RevenueCat.** In the same project, add a Play Store app with the package `com.t3hg33k.samesame` and upload the JSON key. Import the three products as consumables and attach them to the existing `hints4`, `hints12` and `hints30` packages of the `default` offering.
+4. **Refunds.** In the RevenueCat Play Store app settings, connect Google real-time developer notifications, so RevenueCat hears about refunds.
+5. **App key.** Copy the public Android key (`goog_...`) and set it for builds:
+
+   ```bash
+   npx eas-cli env:create --name EXPO_PUBLIC_REVENUECAT_ANDROID_KEY --environment production --environment preview --environment development --visibility plaintext
+   ```
+
+6. **Build.** Make a new Android build and install it from the internal testing track with a license tester account. Purchases by license testers are free.
 
 ## Architecture
 

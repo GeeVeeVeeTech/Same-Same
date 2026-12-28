@@ -7,7 +7,7 @@ import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { HINTS_PER_SCORED_DAILY } from '@/game';
 import { haptic } from '@/haptics';
-import { buyHintOffer, loadHintOffers, purchasesAvailable, type HintOffer } from '@/services/purchases';
+import { buyHintOffer, loadHintOffers, paymentNote, purchasesAvailable, type HintOffer } from '@/services/purchases';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 /** How often, and how many times, the balance is read again after a purchase. */
@@ -152,8 +152,7 @@ export default function HintsScreen() {
 
           {purchasesAvailable ? (
             <Body muted>
-              Payment is taken by Apple through your App Store account. Bought hints are added to your Same-Same account and do not
-              expire.
+              {paymentNote} Bought hints are added to your Same-Same account and do not expire.
             </Body>
           ) : null}
         </>

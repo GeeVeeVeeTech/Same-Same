@@ -1,6 +1,6 @@
 import { HINT_PACKS } from '@/game';
 
-import { offersFrom } from '../purchases';
+import { apiKeyFor, offersFrom } from '../purchases';
 
 jest.mock('react-native-purchases', () => ({ __esModule: true, default: {} }));
 
@@ -19,5 +19,20 @@ describe('offersFrom', () => {
   it('leaves out packs the offering does not hold, and products that are not packs', () => {
     const offers = offersFrom(HINT_PACKS, [product(HINT_PACKS[1].productId, '1,99 €'), product('something_else', '$9.99')]);
     expect(offers.map((o) => o.productId)).toEqual([HINT_PACKS[1].productId]);
+  });
+});
+
+describe('apiKeyFor', () => {
+  const keys = { ios: ' appl_abc ', android: 'goog_xyz' };
+
+  it('gives each platform its own store key', () => {
+    expect(apiKeyFor('ios', keys)).toBe('appl_abc');
+    expect(apiKeyFor('android', keys)).toBe('goog_xyz');
+  });
+
+  it('gives nothing on web, or when the key is missing or blank', () => {
+    expect(apiKeyFor('web', keys)).toBeUndefined();
+    expect(apiKeyFor('android', { ios: 'appl_abc' })).toBeUndefined();
+    expect(apiKeyFor('android', { android: '  ' })).toBeUndefined();
   });
 });
