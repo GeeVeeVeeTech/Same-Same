@@ -62,6 +62,9 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | App | Optional. Supabase publishable key (public). `EXPO_PUBLIC_SUPABASE_ANON_KEY` is read as a fallback. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by `/api/account/delete`. Never bundled into the app. |
 | `EXPO_PUBLIC_API_BASE_URL` | App | Optional. Server that hosts the API routes, when it is not the Sign-Speak proxy's. |
+| `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | App | Optional. RevenueCat public iOS key (`appl_...`). Without it, the Hints screen shows no packs to buy. |
+| `REVENUECAT_WEBHOOK_AUTH` | Server only | The exact `Authorization` header value RevenueCat sends to `/api/purchases/webhook`. Without it the webhook answers 500 and no bought hints are credited. |
+| `REVENUECAT_ALLOW_TEST_STORE` | Server only | Optional. `1` also credits RevenueCat Test Store purchases, which are simulated and free. Development deployments only. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -312,10 +315,10 @@ The day's round is dealt from `src/data` on both sides, so **the app and the ser
 
 ## Hints
 
-A signed-in player can spend a hint to have an example answer filled in for a category. The Hint button is on every category that has no valid answer yet.
+A signed-in player can spend a hint to have an example answer filled in for a category. The Hint button is on every category that has no valid answer yet, and is enabled only while the player has a hint to spend.
 
 - **Where:** classic rounds, and Daily Letter plays that are not scored. Never in a scored Daily Letter round, so hints cannot buy leaderboard points.
-- **Balance:** `profiles.hint_balance`. Every account starts with 3, and each scored Daily Letter play earns 1 (up to 99). Purchases are not built.
+- **Balance:** `profiles.hint_balance`. Every account starts with 3, and each scored Daily Letter play earns 1 (earning stops at 99). More can be bought (see Buying hints).
 - **Cost:** one hint per answer. A hinted answer scores like any other in a classic round, is marked "hint" on the results screen, and ends a sign streak.
 - **Answers:** a pre-written list, `src/data/hintAnswers.json`: one example answer per category and letter, or `null` where there is no well-known one. When the list has none, the player is told and nothing is spent. `src/data/__tests__/hintAnswers.test.ts` checks the list against the category bank. **Add answers there whenever a category is added.**
 
@@ -334,6 +337,57 @@ Code: `src/game/hints.ts`, `src/server/{hints,hintStore,hintRoutes}.ts`, `src/se
 ### Setup
 
 Apply the migration (`npx supabase db push`), then export and redeploy the server. The migration gives every existing account the 3 starter hints.
+
+## Buying hints
+
+Hint packs are consumable in-app purchases, sold on iOS through the App Store with RevenueCat (`react-native-purchases`). Android and web show no packs yet.
+
+| Product id | RevenueCat package | Hints |
+| --- | --- | --- |
+| `com.t3hg33k.samesame.hints4` | `hints4` | 4 |
+| `com.t3hg33k.samesame.hints12` | `hints12` | 12 |
+| `com.t3hg33k.samesame.hints30` | `hints30` | 30 |
+
+The product ids and what each is worth are in `src/game/hintPacks.ts`. Prices are never in the code: the Hints screen (`app/hints.tsx`, opened from Account) shows the price the store returns for the player's country.
+
+### The app never adds hints
+
+1. RevenueCat is started when the app starts, and its customer follows the account: `logIn(account id)` on sign-in, `logOut()` on sign-out. The Hints screen lists the packages of the `default` offering, and a purchase is made as that customer. Apple takes the payment.
+2. RevenueCat checks the purchase with Apple and posts a `NON_RENEWING_PURCHASE` event to `POST /api/purchases/webhook`.
+3. The server checks the `Authorization` header against `REVENUECAT_WEBHOOK_AUTH`, looks up what the product is worth, and calls `credit_hint_purchase`, which records the store transaction in `hint_purchases` and adds the hints in one database transaction.
+4. The Hints screen reads the balance every 2 seconds, for up to 30 seconds, until it goes up.
+
+- **Once only:** `hint_purchases` has one row per store transaction, so an event that arrives twice adds nothing the second time. RevenueCat sends an event again (for about 80 minutes) when it does not get a 200.
+- **Refunds:** a `CANCELLATION` event for a hint pack takes its hints back, once, and the balance stops at zero.
+- **Sandbox:** purchases from TestFlight and sandbox accounts are free and are credited like real ones. They are stored with `environment = 'SANDBOX'`.
+- **Clients:** have no access to `hint_purchases` and cannot run the functions.
+
+Code: `src/services/purchases.ts` (app), `src/server/{purchases,purchaseStore,purchaseRoutes}.ts`, `app/api/purchases/webhook+api.ts`, `supabase/migrations/20261226000200_hint_purchases.sql`.
+
+`react-native-purchases` is held at version 11. Version 12 installs on iOS through Swift Package Manager only, and this app's other native libraries still use CocoaPods.
+
+### Setup
+
+1. **App Store Connect.** The Paid Apps agreement must be active, with bank and tax details complete. Under the app, Monetization, In-App Purchases, create three **Consumable** products with the ids above, each with a price, a display name, a description and a review screenshot.
+2. **RevenueCat.** Create a project and add an App Store app with the bundle id `com.t3hg33k.same-same`. Give it an In-App Purchase key from App Store Connect (Users and Access, Integrations, In-App Purchase). Import the three products and put them in the `default` offering as custom packages `hints4`, `hints12` and `hints30`. Do not attach them to an entitlement.
+3. **App key.** Copy the public iOS key (`appl_...`) from Project Settings, API keys, and set it for builds:
+
+   ```bash
+   npx eas-cli env:create --name EXPO_PUBLIC_REVENUECAT_IOS_KEY --environment production --environment preview --environment development --visibility plaintext
+   ```
+
+4. **Webhook secret.** Make one and store it on the server:
+
+   ```bash
+   openssl rand -hex 32
+   npx eas-cli env:create --name REVENUECAT_WEBHOOK_AUTH --environment production --environment development --visibility sensitive
+   ```
+
+   Enter the value as `Bearer <the secret>`, and use exactly the same text in the next step.
+5. **Migration and server.** `npx supabase db push`, then export and redeploy the server.
+6. **Webhook.** In RevenueCat, Integrations, Webhooks, add `https://<your-subdomain>.expo.app/api/purchases/webhook` with the authorization header value from step 4, for production and sandbox events. Send a test event: it should be answered 200.
+7. **Refunds.** In App Store Connect, App Information, App Store Server Notifications, set the production and sandbox URLs RevenueCat shows for the app, so RevenueCat hears about refunds.
+8. **Build.** The library is native code, so purchases need a new development or TestFlight build. Buying in TestFlight uses the sandbox and is free.
 
 ## Architecture
 

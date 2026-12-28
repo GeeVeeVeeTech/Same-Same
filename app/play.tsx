@@ -182,7 +182,9 @@ export default function PlayScreen() {
   const streak = liveStreak(answerLog, round, answers);
   const streakText = scoredDaily && streak.multiplier > 1 ? `Sign streak ${streak.streak} · ×${streak.multiplier}` : `Sign streak ${streak.streak}`;
   const hintsLeft = hintBalance ?? auth.profile?.hintBalance ?? null;
-  const hintLabel = !signedIn || hintsLeft === null ? 'Hint' : `Hint (${hintsLeft} left)`;
+  // The Hint button works only while there is a hint to spend.
+  const canHint = signedIn && hintsLeft !== null && hintsLeft > 0;
+  const hintLabel = !signedIn ? 'Hint (sign in to use)' : hintsLeft === null ? 'Hint' : `Hint (${hintsLeft} left)`;
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -242,6 +244,7 @@ export default function PlayScreen() {
               onRequestHint={scoredDaily ? undefined : requestHint}
               hintLabel={hintLabel}
               hintBusy={hintFor === category.id}
+              hintDisabled={!canHint}
             />
           ))}
           <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />

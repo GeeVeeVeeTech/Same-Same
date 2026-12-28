@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, Platform } from 'react-native';
 
 import { API_BASE } from '@/services/api';
+import { syncPurchasesUser } from '@/services/purchases';
 import { supabase } from '@/services/supabase';
 
 import { PROFILE_COLUMNS, cleanDisplayName, toProfile, type Profile, type ProfileRow } from './profile';
@@ -53,6 +54,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const userId = session?.user.id ?? null;
+
+  // The store customer follows the account: set at app start, on sign-in and on sign-out.
+  useEffect(() => {
+    if (ready) void syncPurchasesUser(userId);
+  }, [ready, userId]);
 
   // The saved session, then every change to it (sign-in, refresh, sign-out).
   useEffect(() => {
