@@ -1,6 +1,6 @@
 import { HINT_PACKS } from '@/game';
 
-import { apiKeyFor, offersFrom } from '../purchases';
+import { apiKeyFor, loadFailureReason, offersFrom } from '../purchases';
 
 jest.mock('react-native-purchases', () => ({ __esModule: true, default: {} }));
 
@@ -34,5 +34,20 @@ describe('apiKeyFor', () => {
     expect(apiKeyFor('web', keys)).toBeUndefined();
     expect(apiKeyFor('android', { ios: 'appl_abc' })).toBeUndefined();
     expect(apiKeyFor('android', { android: '  ' })).toBeUndefined();
+  });
+});
+
+describe('loadFailureReason', () => {
+  it("gives the store's message and code, without repeating itself", () => {
+    expect(loadFailureReason({ message: 'There is an issue with your configuration.', underlyingErrorMessage: 'No products were found.', code: '23' })).toBe(
+      'There is an issue with your configuration. No products were found. (code 23)',
+    );
+    expect(loadFailureReason({ message: 'Same.', underlyingErrorMessage: 'Same.' })).toBe('Same.');
+    expect(loadFailureReason(new Error('RevenueCat has no "default" offering for this app.'))).toBe('RevenueCat has no "default" offering for this app.');
+  });
+
+  it('says so when there is no reason', () => {
+    expect(loadFailureReason(null)).toBe('The store gave no reason.');
+    expect(loadFailureReason({ code: 2 })).toBe('The store gave no reason (code 2).');
   });
 });

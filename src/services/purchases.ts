@@ -89,11 +89,31 @@ async function ready(userId: string): Promise<void> {
   if ((await Purchases.getAppUserID()) !== userId) await Purchases.logIn(userId);
 }
 
+/** Why the packs could not be loaded, in words: RevenueCat's own message and code when it gave one. */
+export function loadFailureReason(error: unknown): string {
+  const e = error as { message?: unknown; code?: unknown; underlyingErrorMessage?: unknown } | null;
+  const parts = [e?.message, e?.underlyingErrorMessage].filter((p): p is string => typeof p === 'string' && p.trim() !== '');
+  const text = [...new Set(parts.map((p) => p.trim()))].join(' ');
+  const code = typeof e?.code === 'string' || typeof e?.code === 'number' ? ` (code ${e.code})` : '';
+  return text ? `${text}${code}` : `The store gave no reason${code}.`;
+}
+
+/** The packs on sale. Throws, with the reason as the message, when there are none to show. */
 export async function loadHintOffers(userId: string): Promise<HintOffer[]> {
   await ready(userId);
   const offerings = await Purchases.getOfferings();
   const offering = offerings.all[HINT_OFFERING_ID] ?? offerings.current;
-  return offersFrom(HINT_PACKS, offering?.availablePackages ?? []);
+  if (!offering) throw new Error(`RevenueCat has no "${HINT_OFFERING_ID}" offering for this app.`);
+  const offers = offersFrom(HINT_PACKS, offering.availablePackages);
+  if (offers.length === 0) {
+    const got = offering.availablePackages.map((p) => p.product.identifier).join(', ');
+    throw new Error(
+      got
+        ? `The "${offering.identifier}" offering holds none of the hint packs. It holds: ${got}.`
+        : `The store returned no products for the "${offering.identifier}" offering.`,
+    );
+  }
+  return offers;
 }
 
 export async function buyHintOffer(userId: string, offer: HintOffer): Promise<PurchaseOutcome> {

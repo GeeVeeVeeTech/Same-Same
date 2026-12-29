@@ -7,14 +7,14 @@ import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { HINTS_PER_SCORED_DAILY } from '@/game';
 import { haptic } from '@/haptics';
-import { buyHintOffer, loadHintOffers, paymentNote, purchasesAvailable, type HintOffer } from '@/services/purchases';
+import { buyHintOffer, loadFailureReason, loadHintOffers, paymentNote, purchasesAvailable, type HintOffer } from '@/services/purchases';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 /** How often, and how many times, the balance is read again after a purchase. */
 const CHECK_EVERY_MS = 2000;
 const MAX_CHECKS = 15;
 
-type Offers = { state: 'ready'; offers: HintOffer[] } | { state: 'failed' };
+type Offers = { state: 'ready'; offers: HintOffer[] } | { state: 'failed'; reason: string };
 
 /**
  * Get hints: the balance, and hint packs to buy.
@@ -48,7 +48,7 @@ export default function HintsScreen() {
     let live = true;
     loadHintOffers(userId).then(
       (found) => live && setLoaded({ key: loadKey, result: { state: 'ready', offers: found } }),
-      () => live && setLoaded({ key: loadKey, result: { state: 'failed' } }),
+      (error: unknown) => live && setLoaded({ key: loadKey, result: { state: 'failed', reason: loadFailureReason(error) } }),
     );
     return () => {
       live = false;
@@ -119,9 +119,10 @@ export default function HintsScreen() {
             <Body accessibilityRole="alert">Your profile could not be loaded, so hints cannot be bought right now.</Body>
           ) : offers.state === 'loading' ? (
             <ActivityIndicator accessibilityLabel="Loading hint packs" color={colors.text} />
-          ) : offers.state === 'failed' || offers.offers.length === 0 ? (
+          ) : offers.state === 'failed' ? (
             <>
-              <Body accessibilityRole="alert">The hint packs could not be loaded. Check your connection and try again.</Body>
+              <Body accessibilityRole="alert">The hint packs could not be loaded.</Body>
+              <Body muted>{offers.reason}</Body>
               <Button label="Try again" variant="secondary" onPress={() => setAttempt((n) => n + 1)} />
             </>
           ) : (
