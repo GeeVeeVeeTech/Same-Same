@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { Button } from '@/components/Button';
-import { Mascot, MascotWatermark } from '@/components/Mascot';
+import { Mascot, MascotWatermark, MENU_MARLEY, MENU_SILHOUETTE } from '@/components/Mascot';
 import { Body, Screen } from '@/components/Screen';
 import { formatTime } from '@/game';
 import { useLearnGate } from '@/learn/useLearnGate';
@@ -32,7 +32,7 @@ export default function HomeScreen() {
   return (
     <Screen>
       <View style={styles.hero}>
-        <Mascot state="idle" size={220} animated />
+        <Mascot state="idle" image={MENU_MARLEY} size={220} animated />
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Same-Same</Text>
         <Body style={styles.center}>
           One letter. {categoryCount} categories. {formatTime(timerSeconds)} on the clock. Type or sign your answers.
@@ -55,7 +55,7 @@ export default function HomeScreen() {
       ) : null}
       <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
       <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
-      <MascotWatermark />
+      <MascotWatermark image={MENU_SILHOUETTE} />
     </Screen>
   );
 }

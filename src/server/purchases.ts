@@ -4,9 +4,9 @@
  *   POST /api/purchases/webhook      called by RevenueCat, never by the app
  *
  * How a purchase becomes hints:
- *   1. The app buys a hint pack through the App Store, as the RevenueCat
+ *   1. The app buys a hint pack through the App Store or Google Play, as the RevenueCat
  *      customer whose id is the player's account id.
- *   2. RevenueCat checks the purchase with Apple and posts an event here.
+ *   2. RevenueCat checks the purchase with the store and posts an event here.
  *   3. This route credits the hints, once per store transaction.
  *
  * Rules:
@@ -80,9 +80,12 @@ export function accountIdFrom(event: Record<string, unknown>): string | null {
   return null;
 }
 
+/** The stores whose purchases are credited. */
+const STORES = ['APP_STORE', 'PLAY_STORE'];
+
 export function createPurchaseHandlers(options: PurchaseOptions) {
   const { store } = options;
-  const stores = new Set(options.allowTestStore ? ['APP_STORE', 'TEST_STORE'] : ['APP_STORE']);
+  const stores = new Set(options.allowTestStore ? [...STORES, 'TEST_STORE'] : STORES);
 
   return {
     async webhook(request: Request): Promise<Response> {

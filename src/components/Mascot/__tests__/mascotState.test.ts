@@ -62,10 +62,10 @@ describe('mascot reactions', () => {
     expect(outcome(undefined)).toBe('success');
   });
 
-  it('celebrates a score of half or better', () => {
-    expect(mascotForScore(6, 12)).toBe('success');
+  it('celebrates a score of two thirds or better', () => {
+    expect(mascotForScore(8, 12)).toBe('success');
     expect(mascotForScore(12, 12)).toBe('success');
-    expect(mascotForScore(5, 12)).toBe('retry');
+    expect(mascotForScore(7, 12)).toBe('retry');
     expect(mascotForScore(0, 12)).toBe('retry');
     expect(mascotForScore(0, 0)).toBe('retry');
   });

@@ -62,7 +62,8 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | App | Optional. Supabase publishable key (public). `EXPO_PUBLIC_SUPABASE_ANON_KEY` is read as a fallback. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by `/api/account/delete`. Never bundled into the app. |
 | `EXPO_PUBLIC_API_BASE_URL` | App | Optional. Server that hosts the API routes, when it is not the Sign-Speak proxy's. |
-| `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | App | Optional. RevenueCat public iOS key (`appl_...`). Without it, the Hints screen shows no packs to buy. |
+| `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | App | Optional. RevenueCat public iOS key (`appl_...`). Without it, the Hints screen shows no packs to buy on iOS. |
+| `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` | App | Optional. RevenueCat public Android key (`goog_...`). Without it, the Hints screen shows no packs to buy on Android. |
 | `REVENUECAT_WEBHOOK_AUTH` | Server only | The exact `Authorization` header value RevenueCat sends to `/api/purchases/webhook`. Without it the webhook answers 500 and no bought hints are credited. |
 | `REVENUECAT_ALLOW_TEST_STORE` | Server only | Optional. `1` also credits RevenueCat Test Store purchases, which are simulated and free. Development deployments only. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
@@ -340,7 +341,7 @@ Apply the migration (`npx supabase db push`), then export and redeploy the serve
 
 ## Buying hints
 
-Hint packs are consumable in-app purchases, sold on iOS through the App Store with RevenueCat (`react-native-purchases`). Android and web show no packs yet.
+Hint packs are consumable in-app purchases, sold through the App Store on iOS and Google Play on Android with RevenueCat (`react-native-purchases`). Both stores use the same product ids. Web shows no packs.
 
 | Product id | RevenueCat package | Hints |
 | --- | --- | --- |
@@ -352,13 +353,14 @@ The product ids and what each is worth are in `src/game/hintPacks.ts`. Prices ar
 
 ### The app never adds hints
 
-1. RevenueCat is started when the app starts, and its customer follows the account: `logIn(account id)` on sign-in, `logOut()` on sign-out. The Hints screen lists the packages of the `default` offering, and a purchase is made as that customer. Apple takes the payment.
-2. RevenueCat checks the purchase with Apple and posts a `NON_RENEWING_PURCHASE` event to `POST /api/purchases/webhook`.
+1. RevenueCat is started when the app starts, and its customer follows the account: `logIn(account id)` on sign-in, `logOut()` on sign-out. The Hints screen lists the packages of the `default` offering, and a purchase is made as that customer. Apple or Google takes the payment.
+2. RevenueCat checks the purchase with the store and posts a `NON_RENEWING_PURCHASE` event to `POST /api/purchases/webhook`.
 3. The server checks the `Authorization` header against `REVENUECAT_WEBHOOK_AUTH`, looks up what the product is worth, and calls `credit_hint_purchase`, which records the store transaction in `hint_purchases` and adds the hints in one database transaction.
 4. The Hints screen reads the balance every 2 seconds, for up to 30 seconds, until it goes up.
 
 - **Once only:** `hint_purchases` has one row per store transaction, so an event that arrives twice adds nothing the second time. RevenueCat sends an event again (for about 80 minutes) when it does not get a 200.
 - **Refunds:** a `CANCELLATION` event for a hint pack takes its hints back, once, and the balance stops at zero.
+- **Stores:** App Store and Google Play purchases are credited. A transaction is known by its store and transaction id together.
 - **Sandbox:** purchases from TestFlight and sandbox accounts are free and are credited like real ones. They are stored with `environment = 'SANDBOX'`.
 - **Clients:** have no access to `hint_purchases` and cannot run the functions.
 
@@ -366,7 +368,7 @@ Code: `src/services/purchases.ts` (app), `src/server/{purchases,purchaseStore,pu
 
 `react-native-purchases` is held at version 11. Version 12 installs on iOS through Swift Package Manager only, and this app's other native libraries still use CocoaPods.
 
-### Setup
+### Setup (iOS)
 
 1. **App Store Connect.** The Paid Apps agreement must be active, with bank and tax details complete. Under the app, Monetization, In-App Purchases, create three **Consumable** products with the ids above, each with a price, a display name, a description and a review screenshot.
 2. **RevenueCat.** Create a project and add an App Store app with the bundle id `com.t3hg33k.same-same`. Give it an In-App Purchase key from App Store Connect (Users and Access, Integrations, In-App Purchase). Import the three products and put them in the `default` offering as custom packages `hints4`, `hints12` and `hints30`. Do not attach them to an entitlement.
@@ -389,6 +391,22 @@ Code: `src/services/purchases.ts` (app), `src/server/{purchases,purchaseStore,pu
 7. **Refunds.** In App Store Connect, App Information, App Store Server Notifications, set the production and sandbox URLs RevenueCat shows for the app, so RevenueCat hears about refunds.
 8. **Build.** The library is native code, so purchases need a new development or TestFlight build. Buying in TestFlight uses the sandbox and is free.
 
+### Setup (Android)
+
+The webhook, its secret and the migration are shared with iOS, so only the store side is new.
+
+1. **Play Console.** Set up the payments profile. Upload a build that includes `react-native-purchases` to the internal testing track: Play does not let you create products before a build with the billing permission exists. Under Monetize, Products, In-app products, create three products with the ids above, set prices and activate them. Add test accounts under Settings, License testing.
+2. **Service account.** In Google Cloud, enable the Google Play Android Developer API and create a service account with a JSON key. Invite its address in Play Console, Users and permissions, with access to financial data and to manage orders. Google can take up to 36 hours to accept the key.
+3. **RevenueCat.** In the same project, add a Play Store app with the package `com.t3hg33k.samesame` and upload the JSON key. Import the three products as consumables and attach them to the existing `hints4`, `hints12` and `hints30` packages of the `default` offering.
+4. **Refunds.** In the RevenueCat Play Store app settings, connect Google real-time developer notifications, so RevenueCat hears about refunds.
+5. **App key.** Copy the public Android key (`goog_...`) and set it for builds:
+
+   ```bash
+   npx eas-cli env:create --name EXPO_PUBLIC_REVENUECAT_ANDROID_KEY --environment production --environment preview --environment development --visibility plaintext
+   ```
+
+6. **Build.** Make a new Android build and install it from the internal testing track with a license tester account. Purchases by license testers are free.
+
 ## Architecture
 
 ```
@@ -405,12 +423,13 @@ src/
   services/               Sign-Speak recognition client and its mock
   server/                 Proxy logic used by the API route, and its tests
   store/gameStore.ts      The one Zustand store: settings + current round
+  opening/                Marley's opening scene, shown over Home when the app starts
   components/             CategoryRow, Timer, InputModeToggle, AslCapture, EmptyState,
                           RoundStartInterstitial, Mascot/
   data/categories.json    Category bank
   hooks/useCountdown.ts   Wall-clock countdown
   theme.ts                Light, dark and high-contrast palettes
-assets/marley/            Marley's art at 512px (bundled)
+assets/marley/            Marley's art at 660px (bundled)
 art/marley-source/        Full-size originals (not bundled)
 scripts/prepare-mascot.py Resizes the art and regenerates the image manifest
 ```
@@ -498,8 +517,8 @@ When an answer falls back to typing because of a failure, the reason is shown on
 | - | - | - | - |
 | `idle` | Nothing else applies | Slow bob, looping | Marley is watching |
 | `thinking` | ASL recognition is running | None | Marley is thinking |
-| `success` | A valid answer (typed or signed); a score of 50% or more | Bounce | Marley is celebrating |
-| `retry` | A wrong-letter answer; low confidence or failed recognition; a score under 50% | Small shake | Marley says try again |
+| `success` | A valid answer (typed or signed); a good score, 8 of 12 or more | Bounce | Marley is celebrating |
+| `retry` | A wrong-letter answer; low confidence or failed recognition; a score below that | Small shake | Marley says try again |
 | `alert` | Round start; 30 seconds or less remaining | Quick pulse | Marley is alert |
 | `sleepy` | Empty and error states | None | Marley is sleepy |
 
@@ -509,25 +528,41 @@ The rules that pick a state are pure functions in `mascotState.ts` (`mascotForPl
 
 Where Marley appears:
 
-- **Home:** large, idle, animated, above the Play button.
+- **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Play button, then holds her arms open, palms up. Play uncovers Home. See below.
+- **Home:** large, idle, animated, above the Play button. Home has its own picture of her (`menu.png` and `menu-silhouette.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
 - **Play:** 56 dp, docked beside the timer.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
+- **End of a round:** full screen over Results, once per round. She signs "Congratulations" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try" below that. About 5 seconds. Tap to skip.
 - **Results:** large, by score.
 - **Empty and error states:** the shared `EmptyState` component (sleepy Marley, a message, an action button). Used for camera permission denied, recognition and network failures, no camera on web, and a category bank too small to deal a round.
 - **Watermark:** a faint silhouette (6% opacity) at the bottom corner of Home and Results. It has its own space at the end of the page, so it is never behind text.
 
 #### Art pipeline
 
-The originals live in `art/marley-source/` (2048 px, transparent). `scripts/prepare-mascot.py` writes 512 px copies with metadata stripped to `assets/marley/`, builds the watermark silhouette, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3 and Pillow):
+Every picture of Marley is drawn by the same code as the opening (`src/opening/marley.js`), so she looks the same everywhere, including the app icon, splash and favicon. The originals live in `art/marley-source/` (1536 px, transparent). `scripts/prepare-mascot.py` writes 660 px copies, reduced to 256 colours so the app stays small to download, with metadata stripped to `assets/marley/`, builds the watermark silhouette, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3, Pillow and imagequant):
 
 ```bash
 python3 scripts/prepare-mascot.py
 ```
 
-#### No signing avatar
+#### The opening (`src/opening`)
 
-The app does not use Sign-Speak's avatar (sign generation) API, and nothing in the app shows an avatar signing. Sign-Speak is used only to recognize the player's own signing. The letter, categories, timer warnings and round end are shown as text, with Marley's reactions beside them.
+`art/marley-opening.mp4` is a recording of the opening (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its Play button works.
+
+`Opening.tsx` covers the app from the root layout until Play is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
+
+`OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures and `signs.js` holds her hand movements. With reduce motion on, the walk is left out.
+
+**Over-the-air updates:** publish with `--platform ios` and `--platform android`, not `--platform all`. With `web.output` set to `server`, an export that includes web puts this component's script in `dist/client/`, where the phone update does not find it.
+
+**The signing of "Ready to play?" is a draft.** It was posed by hand and has not been checked by a fluent signer. Have it checked, or replace `ready` in `signs.js` with recorded motion, before release.
+
+The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). **The signing of "Nice try" is a draft too** and needs the same check.
+
+**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). No screen uses `MarleyLine` yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
+
+The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is used only to recognize the player's own signing.
 
 ### Accessibility
 

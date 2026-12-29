@@ -53,7 +53,10 @@ export function mascotForRecognition(outcome: RecognitionOutcome): MascotReactio
   return outcome.kind === 'recognized' && !outcome.lowConfidence ? 'success' : 'retry';
 }
 
-/** Results screen: success at half marks or better. */
+/** A good score is at least this share of the points: 8 of 12. Below it, Marley signs "Nice try". */
+export const GOOD_SCORE = 2 / 3;
+
+/** Results screen, and which line Marley signs before it. */
 export function mascotForScore(total: number, max: number): MascotReaction {
-  return max > 0 && total / max >= 0.5 ? 'success' : 'retry';
+  return max > 0 && total / max >= GOOD_SCORE ? 'success' : 'retry';
 }
