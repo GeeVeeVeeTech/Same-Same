@@ -1,4 +1,4 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import { useTheme } from '@/theme';
 
@@ -9,9 +9,9 @@ import { MASCOT_SILHOUETTE } from './mascotImages';
  * It takes its own space at the end of the page instead of floating, so it can
  * never sit behind text. Decorative: hidden from screen readers.
  */
-export function MascotWatermark({ size = 120 }: { size?: number }) {
+export function MascotWatermark({ size = 120, image = MASCOT_SILHOUETTE }: { size?: number; image?: ImageSourcePropType | null }) {
   const { colors } = useTheme();
-  if (!MASCOT_SILHOUETTE) return null;
+  if (!image) return null;
   return (
     <View
       style={styles.corner}
@@ -20,7 +20,7 @@ export function MascotWatermark({ size = 120 }: { size?: number }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
       <Image
-        source={MASCOT_SILHOUETTE}
+        source={image}
         resizeMode="contain"
         style={{ width: size, height: size, opacity: 0.06, tintColor: colors.text }}
       />

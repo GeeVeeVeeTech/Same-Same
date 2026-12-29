@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -19,6 +19,7 @@ import { MASCOT_LABELS, type MascotState } from './mascotState';
 export * from './mascotState';
 export * from './phrases';
 export { MascotWatermark } from './MascotWatermark';
+export { MENU_MARLEY, MENU_SILHOUETTE } from './menuArt';
 
 interface MascotProps {
   state: MascotState;
@@ -26,6 +27,8 @@ interface MascotProps {
   size?: number;
   /** Bob, bounce, shake and pulse. Off, or with OS reduce-motion on, the image just swaps. */
   animated?: boolean;
+  /** Shown instead of the state's own picture. For screens that stay in one state. */
+  image?: ImageSourcePropType;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -35,7 +38,7 @@ const CROSSFADE_MS = 150;
  * Marley, the mascot: one illustration per state.
  * Motion per state: idle bobs slowly, success bounces, retry shakes, alert pulses.
  */
-export function Mascot({ state, size = 96, animated = false, style }: MascotProps) {
+export function Mascot({ state, size = 96, animated = false, image, style }: MascotProps) {
   const reduceMotion = useReduceMotion();
   const moving = animated && !reduceMotion;
 
@@ -122,13 +125,13 @@ export function Mascot({ state, size = 96, animated = false, style }: MascotProp
       accessibilityLiveRegion="polite"
       style={[box, style]}>
       {reduceMotion ? (
-        <Image source={MASCOT_IMAGES[state]} style={box} resizeMode="contain" />
+        <Image source={image ?? MASCOT_IMAGES[state]} style={box} resizeMode="contain" />
       ) : (
         <Animated.View style={[box, motionStyle]}>
           {layers.previous && layers.previous !== layers.current ? (
             <Animated.Image source={MASCOT_IMAGES[layers.previous]} style={[styles.layer, box, outStyle]} resizeMode="contain" />
           ) : null}
-          <Animated.Image source={MASCOT_IMAGES[layers.current]} style={[styles.layer, box, inStyle]} resizeMode="contain" />
+          <Animated.Image source={image ?? MASCOT_IMAGES[layers.current]} style={[styles.layer, box, inStyle]} resizeMode="contain" />
         </Animated.View>
       )}
     </View>

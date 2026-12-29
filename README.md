@@ -423,12 +423,13 @@ src/
   services/               Sign-Speak recognition client and its mock
   server/                 Proxy logic used by the API route, and its tests
   store/gameStore.ts      The one Zustand store: settings + current round
+  opening/                Marley's opening scene, shown over Home when the app starts
   components/             CategoryRow, Timer, InputModeToggle, AslCapture, EmptyState,
                           RoundStartInterstitial, Mascot/
   data/categories.json    Category bank
   hooks/useCountdown.ts   Wall-clock countdown
   theme.ts                Light, dark and high-contrast palettes
-assets/marley/            Marley's art at 512px (bundled)
+assets/marley/            Marley's art at 660px (bundled)
 art/marley-source/        Full-size originals (not bundled)
 scripts/prepare-mascot.py Resizes the art and regenerates the image manifest
 ```
@@ -516,8 +517,8 @@ When an answer falls back to typing because of a failure, the reason is shown on
 | - | - | - | - |
 | `idle` | Nothing else applies | Slow bob, looping | Marley is watching |
 | `thinking` | ASL recognition is running | None | Marley is thinking |
-| `success` | A valid answer (typed or signed); a score of 50% or more | Bounce | Marley is celebrating |
-| `retry` | A wrong-letter answer; low confidence or failed recognition; a score under 50% | Small shake | Marley says try again |
+| `success` | A valid answer (typed or signed); a good score, 8 of 12 or more | Bounce | Marley is celebrating |
+| `retry` | A wrong-letter answer; low confidence or failed recognition; a score below that | Small shake | Marley says try again |
 | `alert` | Round start; 30 seconds or less remaining | Quick pulse | Marley is alert |
 | `sleepy` | Empty and error states | None | Marley is sleepy |
 
@@ -527,25 +528,41 @@ The rules that pick a state are pure functions in `mascotState.ts` (`mascotForPl
 
 Where Marley appears:
 
-- **Home:** large, idle, animated, above the Play button.
+- **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Play button, then holds her arms open, palms up. Play uncovers Home. See below.
+- **Home:** large, idle, animated, above the Play button. Home has its own picture of her (`menu.png` and `menu-silhouette.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
 - **Play:** 56 dp, docked beside the timer.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
+- **End of a round:** full screen over Results, once per round. She signs "Congratulations" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try" below that. About 5 seconds. Tap to skip.
 - **Results:** large, by score.
 - **Empty and error states:** the shared `EmptyState` component (sleepy Marley, a message, an action button). Used for camera permission denied, recognition and network failures, no camera on web, and a category bank too small to deal a round.
 - **Watermark:** a faint silhouette (6% opacity) at the bottom corner of Home and Results. It has its own space at the end of the page, so it is never behind text.
 
 #### Art pipeline
 
-The originals live in `art/marley-source/` (2048 px, transparent). `scripts/prepare-mascot.py` writes 512 px copies with metadata stripped to `assets/marley/`, builds the watermark silhouette, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3 and Pillow):
+Every picture of Marley is drawn by the same code as the opening (`src/opening/marley.js`), so she looks the same everywhere, including the app icon, splash and favicon. The originals live in `art/marley-source/` (1536 px, transparent). `scripts/prepare-mascot.py` writes 660 px copies, reduced to 256 colours so the app stays small to download, with metadata stripped to `assets/marley/`, builds the watermark silhouette, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3, Pillow and imagequant):
 
 ```bash
 python3 scripts/prepare-mascot.py
 ```
 
-#### No signing avatar
+#### The opening (`src/opening`)
 
-The app does not use Sign-Speak's avatar (sign generation) API, and nothing in the app shows an avatar signing. Sign-Speak is used only to recognize the player's own signing. The letter, categories, timer warnings and round end are shown as text, with Marley's reactions beside them.
+`art/marley-opening.mp4` is a recording of the opening (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its Play button works.
+
+`Opening.tsx` covers the app from the root layout until Play is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
+
+`OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures and `signs.js` holds her hand movements. With reduce motion on, the walk is left out.
+
+**Over-the-air updates:** publish with `--platform ios` and `--platform android`, not `--platform all`. With `web.output` set to `server`, an export that includes web puts this component's script in `dist/client/`, where the phone update does not find it.
+
+**The signing of "Ready to play?" is a draft.** It was posed by hand and has not been checked by a fluent signer. Have it checked, or replace `ready` in `signs.js` with recorded motion, before release.
+
+The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). **The signing of "Nice try" is a draft too** and needs the same check.
+
+**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). No screen uses `MarleyLine` yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
+
+The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is used only to recognize the player's own signing.
 
 ### Accessibility
 
