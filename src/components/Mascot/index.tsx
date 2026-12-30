@@ -18,8 +18,7 @@ import { MASCOT_LABELS, type MascotState } from './mascotState';
 
 export * from './mascotState';
 export * from './phrases';
-export { MascotWatermark } from './MascotWatermark';
-export { MENU_MARLEY, MENU_SILHOUETTE } from './menuArt';
+export { MENU_MARLEY } from './menuArt';
 
 interface MascotProps {
   state: MascotState;

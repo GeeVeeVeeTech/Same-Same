@@ -17,5 +17,3 @@ export const MASCOT_IMAGES: Record<MascotState, ImageSourcePropType> = {
 
 /** States drawn with their own art (the rest show the fallback portrait). */
 export const MASCOT_STATES_WITH_ART: readonly MascotState[] = ['idle', 'thinking', 'success', 'retry', 'alert', 'sleepy'];
-
-export const MASCOT_SILHOUETTE: ImageSourcePropType | null = require('../../../assets/marley/silhouette.png');

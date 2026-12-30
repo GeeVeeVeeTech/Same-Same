@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { Button } from '@/components/Button';
-import { Mascot, MascotWatermark, MENU_MARLEY, MENU_SILHOUETTE } from '@/components/Mascot';
+import { Mascot, MENU_MARLEY } from '@/components/Mascot';
 import { Body, Screen } from '@/components/Screen';
 import { formatTime } from '@/game';
 import { useLearnGate } from '@/learn/useLearnGate';
@@ -55,7 +55,6 @@ export default function HomeScreen() {
       ) : null}
       <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
       <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
-      <MascotWatermark image={MENU_SILHOUETTE} />
     </Screen>
   );
 }

@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { Button } from '@/components/Button';
-import { Mascot, MascotWatermark, mascotForScore } from '@/components/Mascot';
+import { Mascot, mascotForScore } from '@/components/Mascot';
 import { DailyAnswerList } from '@/components/DailyAnswerList';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
@@ -130,7 +130,6 @@ export default function ResultsScreen() {
 
         {outcome || settled ? <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} /> : null}
         <Button label="Home" variant="secondary" onPress={goHome} />
-        <MascotWatermark />
       </Screen>
     );
   }
@@ -208,7 +207,6 @@ export default function ResultsScreen() {
         />
       )}
       <Button label="Home" variant="secondary" onPress={goHome} />
-      <MascotWatermark />
     </Screen>
   );
 }

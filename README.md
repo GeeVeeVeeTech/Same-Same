@@ -529,14 +529,13 @@ The rules that pick a state are pure functions in `mascotState.ts` (`mascotForPl
 Where Marley appears:
 
 - **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Play button, then holds her arms open, palms up. Play uncovers Home. See below.
-- **Home:** large, idle, animated, above the Play button. Home has its own picture of her (`menu.png` and `menu-silhouette.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
+- **Home:** large, idle, animated, above the Play button. Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
 - **Play:** 56 dp, docked beside the timer.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
 - **End of a round:** full screen over Results, once per round. She signs "Congratulations" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try" below that. About 5 seconds. Tap to skip.
 - **Results:** large, by score.
 - **Empty and error states:** the shared `EmptyState` component (sleepy Marley, a message, an action button). Used for camera permission denied, recognition and network failures, no camera on web, and a category bank too small to deal a round.
-- **Watermark:** a faint silhouette (6% opacity) at the bottom corner of Home and Results. It has its own space at the end of the page, so it is never behind text.
 
 #### Back buttons
 
@@ -554,7 +553,7 @@ node scripts/make-hill.mjs
 
 #### Art pipeline
 
-Every picture of Marley is drawn by the same code as the opening (`src/opening/marley.js`), so she looks the same everywhere, including the app icon, splash and favicon. The originals live in `art/marley-source/` (1536 px, transparent). `scripts/prepare-mascot.py` writes 660 px copies, reduced to 256 colours so the app stays small to download, with metadata stripped to `assets/marley/`, builds the watermark silhouette, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3, Pillow and imagequant):
+Every picture of Marley is drawn by the same code as the opening (`src/opening/marley.js`), so she looks the same everywhere, including the app icon, splash and favicon. The originals live in `art/marley-source/` (1536 px, transparent). `scripts/prepare-mascot.py` writes 660 px copies, reduced to 256 colours so the app stays small to download, with metadata stripped to `assets/marley/`, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3, Pillow and imagequant):
 
 ```bash
 python3 scripts/prepare-mascot.py
