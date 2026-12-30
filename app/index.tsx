@@ -65,6 +65,7 @@ export default function HomeScreen() {
           <BoneStack>
             <Button label="How to play" variant="secondary" hint="A guided walkthrough and a practice round with no timer" onPress={() => router.push('/learn?replay=1')} />
             <Button label="Daily Letter" variant="secondary" hint="One letter a day, the same for everyone" onPress={() => router.push('/daily')} />
+            <Button label="Multiplayer" variant="secondary" hint="Pass and play on this phone, or a match against other players" onPress={() => router.push('/multiplayer')} />
             <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
             <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
             {auth.status !== 'unconfigured' ? (

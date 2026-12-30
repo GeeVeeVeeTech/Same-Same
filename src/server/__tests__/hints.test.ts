@@ -81,6 +81,25 @@ describe('hint spend', () => {
     expect(store.balances.ann).toBe(2);
   });
 
+  it('refuses a hint for a multiplayer round the player is in the middle of', async () => {
+    const { handlers, store } = setup();
+    const asked: unknown[][] = [];
+    store.hasMatchRoundInPlay = async (...args) => {
+      asked.push(args);
+      return args[1] === OTHER && args[2] === notInDaily;
+    };
+    const refused = await handlers.spend(spend('ann', { categoryId: notInDaily, letter: OTHER }));
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.code).toBe('match_in_play');
+    expect(store.balances.ann).toBe(2);
+    // Only rounds started recently enough to still be open count.
+    expect(asked[0]).toEqual(['ann', OTHER, notInDaily, new Date(NOON - 15 * 60 * 1000).toISOString()]);
+
+    const allowed = await handlers.spend(spend('ann', { categoryId: notInDaily, letter: daily.letter }));
+    expect(allowed.status).toBe(200);
+    expect(store.balances.ann).toBe(1);
+  });
+
   it('allows it once the player has played today', async () => {
     const { handlers } = setup({ ann: 2 }, ['ann']);
     const response = await handlers.spend(spend('ann', { categoryId: inDaily, letter: daily.letter }));

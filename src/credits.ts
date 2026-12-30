@@ -1,8 +1,10 @@
 export const CREDITS = {
   builtBy: 'GENEVIEVE Technology',
-  writtenBy: 'Jesse Ragsdale',
-  coWrittenWith: ['Jena White', 'Rachel Schulbaum'],
+  createdBy: 'Jesse Ragsdale',
+  createdWith: ['Jena White', 'Rachel Schulbaum'],
   createdFor: 'Sign-Speak Hackathon',
+  /** Marley, the mascot, is this person's dog. */
+  marleyOwner: 'Jesse',
 } as const;
 
 /** Shown under the Same-Same logo. */

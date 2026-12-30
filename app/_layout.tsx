@@ -50,6 +50,9 @@ export default function RootLayout() {
             <Stack.Screen name="play" options={{ title: 'Play', headerLeft: forfeit, headerBackVisible: false, gestureEnabled: false }} />
             <Stack.Screen name="results" options={{ title: 'Results', headerLeft: leaveResults, headerBackVisible: false, gestureEnabled: false }} />
             <Stack.Screen name="daily" options={{ title: 'Daily Letter', headerLeft: back }} />
+            <Stack.Screen name="multiplayer" options={{ title: 'Multiplayer', headerLeft: back }} />
+            <Stack.Screen name="pass" options={{ title: 'Pass and play', headerLeft: back }} />
+            <Stack.Screen name="match" options={{ title: 'Match', headerLeft: back }} />
             <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard', headerLeft: back }} />
             <Stack.Screen name="settings" options={{ title: 'Settings', headerLeft: back }} />
             <Stack.Screen name="game-settings" options={{ title: 'Game Settings' }} />

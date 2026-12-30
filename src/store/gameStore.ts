@@ -8,7 +8,10 @@ import {
   DEFAULT_ROUND_CONFIG,
   EMPTY_ANSWER_LOG,
   basicScorer,
+  beginTurn,
+  createPassAndPlay,
   createRound,
+  finishTurn,
   recordAnswer,
   recordSignMiss,
   rerollCategories,
@@ -20,6 +23,7 @@ import {
   type AnswerSource,
   type Category,
   type InputMode,
+  type PassAndPlayState,
   type PlayerScore,
   type Round,
   type RoundConfig,
@@ -49,8 +53,12 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type RoundStatus = 'idle' | 'setup' | 'playing' | 'finished';
 export type FinishReason = 'time-up' | 'player';
-/** `daily`: the Daily Letter, where everyone gets the same letter and categories. */
-export type GameMode = 'classic' | 'daily';
+/**
+ * `daily`: the Daily Letter, where everyone gets the same letter and categories.
+ * `pass`: one player's turn in a pass and play game on this phone.
+ * `match`: the player's round in a turn-based match; the server scores it.
+ */
+export type GameMode = 'classic' | 'daily' | 'pass' | 'match';
 
 /** Where sending a finished Daily Letter round to the server stands. Null: not sent. */
 export type DailySubmission =
@@ -81,6 +89,10 @@ interface GameState {
   dailyDate: string | null;
   dailyScored: boolean;
   dailySubmission: DailySubmission | null;
+  /** Pass and play: the whole game, across every player's turn. Null when none is going. */
+  passGame: PassAndPlayState | null;
+  /** Turn-based match: the match the round in play belongs to. */
+  matchId: string | null;
 
   updateSettings: (patch: Partial<Settings>) => void;
   toggleLetter: (letter: string) => void;
@@ -95,6 +107,12 @@ interface GameState {
   /** Starts the Daily Letter round at once: no setup step, nothing to re-roll. */
   startDaily: (round: Round, date: string, scored: boolean, now?: number) => void;
   setDailySubmission: (submission: DailySubmission | null) => void;
+  /** Pass and play: deals one round for these players. The first handoff comes next. `bank` is injectable for tests. */
+  startPassGame: (names: readonly string[], bank?: readonly Category[]) => void;
+  /** Pass and play: the player being handed the phone starts their round. */
+  startPassTurn: (now?: number) => void;
+  /** Turn-based match: starts the player's round with the time the server says is left. */
+  startMatchRound: (round: Round, matchId: string, secondsLeft: number, now?: number) => void;
   /** `source` says how the answer was given. Typing is the default. */
   setAnswer: (categoryId: string, text: string, source?: AnswerSource) => void;
   /** A signing attempt for the category ended without an answer (a rejected read, or Redo). */
@@ -125,6 +143,8 @@ const CLEARED = {
   dailyDate: null,
   dailyScored: false,
   dailySubmission: null as DailySubmission | null,
+  passGame: null as PassAndPlayState | null,
+  matchId: null as string | null,
 };
 
 export const useGameStore = create<GameState>()(
@@ -184,6 +204,38 @@ export const useGameStore = create<GameState>()(
           endsAt: now + round.timerSeconds * 1000,
         })),
       setDailySubmission: (dailySubmission) => set((s) => (s.mode === 'daily' ? { dailySubmission } : {})),
+      startPassGame: (names, bank = CATEGORY_BANK) =>
+        set((s) => {
+          try {
+            return { ...CLEARED, passGame: createPassAndPlay(createRound(s.settings, bank), names) };
+          } catch {
+            return { ...CLEARED, roundError: 'The game could not be started. It needs 2 to 4 players.' };
+          }
+        }),
+      startPassTurn: (now = Date.now()) => {
+        const { passGame, settings } = get();
+        if (!passGame || passGame.phase !== 'handoff') return;
+        const { round } = passGame;
+        set({
+          ...CLEARED,
+          mode: 'pass',
+          passGame: beginTurn(passGame),
+          round,
+          status: 'playing',
+          inputModes: Object.fromEntries(round.categories.map((c) => [c.id, settings.defaultInputMode])),
+          endsAt: now + round.timerSeconds * 1000,
+        });
+      },
+      startMatchRound: (round, matchId, secondsLeft, now = Date.now()) =>
+        set((s) => ({
+          ...CLEARED,
+          mode: 'match',
+          matchId,
+          round,
+          status: 'playing',
+          inputModes: Object.fromEntries(round.categories.map((c) => [c.id, s.settings.defaultInputMode])),
+          endsAt: now + Math.max(0, secondsLeft) * 1000,
+        })),
       setAnswer: (categoryId, text, source = 'typed') =>
         set((s) =>
           s.status === 'playing'
@@ -207,9 +259,17 @@ export const useGameStore = create<GameState>()(
             : {},
         ),
       finishRound: (reason) => {
-        const { round, answers, status } = get();
+        const { round, answers, status, mode, passGame } = get();
         if (!round || status !== 'playing') return;
-        set({ status: 'finished', finishReason: reason, endsAt: null, pausedRemainingMs: null, result: scoreSolo(round, answers, scorer) });
+        set({
+          status: 'finished',
+          finishReason: reason,
+          endsAt: null,
+          pausedRemainingMs: null,
+          result: scoreSolo(round, answers, scorer),
+          // Pass and play: the turn's answers go into the game, and the next handoff (or the results) follows.
+          ...(mode === 'pass' && passGame ? { passGame: finishTurn(passGame, answers) } : {}),
+        });
       },
       abandonRound: () => set({ ...CLEARED }),
     }),

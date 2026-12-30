@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { confirm } from '@/confirm';
-import { useGameStore } from '@/store/gameStore';
+import { useGameStore, type GameMode } from '@/store/gameStore';
 import { SPACE, TOUCH, useTheme } from '@/theme';
 
 import { Text } from './Text';
@@ -18,11 +18,18 @@ function useLeaveRound(): () => void {
   }, [router, abandonRound]);
 }
 
+/** What forfeiting costs, which depends on the kind of round. */
+function forfeitWarning(mode: GameMode): string {
+  if (mode === 'pass') return 'This ends the game for every player. Nobody\'s answers will be scored.';
+  if (mode === 'match') return 'Your answers so far will be lost, and the clock for this match keeps running.';
+  return 'Your answers will not be scored.';
+}
+
 /** For Play: asks, then forfeits the round (it is not scored) and goes to the main menu. */
 export function useForfeitRound(): () => void {
   const leaveRound = useLeaveRound();
   return useCallback(() => {
-    confirm('Forfeit this round?', 'Your answers will not be scored.', 'Forfeit', () => {
+    confirm('Forfeit this round?', forfeitWarning(useGameStore.getState().mode), 'Forfeit', () => {
       // The clock runs while this is open. If the round ended meanwhile, keep its result.
       if (useGameStore.getState().status === 'playing') leaveRound();
     });

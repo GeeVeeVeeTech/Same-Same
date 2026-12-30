@@ -15,18 +15,27 @@
  *     an open day is refused a hint for that day's letter and categories, so
  *     hints cannot buy leaderboard points. After their scored play (or for any
  *     other letter and category) hints work as usual.
+ *   - No hints in a multiplayer match either. While a player has a match round
+ *     started and not yet submitted, they are refused a hint for that round's
+ *     letter and categories.
  *
  * Storage is behind HintStore, so the rules are tested without a database.
  */
 import { ALPHABET, dailyRound, hintAnswerFor, type Category, type HintAnswers } from '@/game';
 
 import { openDates } from './daily';
+import { ROUND_WINDOW_MS } from './matches';
 
 export interface HintStore {
   /** Takes one hint. The balance afterwards, or null when the player had none. */
   spend(userId: string): Promise<number | null>;
   /** The player has a scored Daily Letter entry for that day. */
   hasDailyEntry(userId: string, date: string): Promise<boolean>;
+  /**
+   * The player has a match round with this letter and category that they started
+   * after `startedAfter` and have not submitted. Optional: without it, matches are not checked.
+   */
+  hasMatchRoundInPlay?(userId: string, letter: string, categoryId: string, startedAfter: string): Promise<boolean>;
 }
 
 export interface HintOptions {
@@ -91,6 +100,9 @@ export function createHintHandlers(options: HintOptions) {
           if (inDaily && !(await store.hasDailyEntry(userId, date))) {
             return fail(409, 'daily_in_play', 'Hints cannot be used for today\'s Daily Letter until you have played it.');
           }
+        }
+        if (await store.hasMatchRoundInPlay?.(userId, letter, categoryId, new Date(now() - ROUND_WINDOW_MS).toISOString())) {
+          return fail(409, 'match_in_play', 'Hints cannot be used in a multiplayer match.');
         }
         const balance = await store.spend(userId);
         if (balance === null) return fail(409, 'no_hints', 'You have no hints left.');

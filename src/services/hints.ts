@@ -20,6 +20,8 @@ export function hintFailureText(code: string, message: string): string {
       return 'You have no hints left. Play a scored Daily Letter to earn one, or get more from Account.';
     case 'daily_in_play':
       return 'Hints cannot be used for today\'s Daily Letter until you have played it.';
+    case 'match_in_play':
+      return 'Hints cannot be used in a multiplayer match.';
     case 'signed-out':
     case 'unauthorized':
       return 'Sign in to use hints.';

@@ -1,4 +1,4 @@
-/** HintStore over Supabase's REST API (the profiles table, through spend_hint, and daily_scores). */
+/** HintStore over Supabase's REST API (the profiles table, through spend_hint, daily_scores and the match tables). */
 import type { HintStore } from './hints';
 import { UUID, type SupabaseServer } from './supabaseServer';
 
@@ -25,6 +25,17 @@ export function createSupabaseHintStore(db: SupabaseServer): HintStore {
       if (!response.ok) throw new Error(`Reading daily scores failed with ${response.status}`);
       const rows = (await response.json()) as unknown[];
       return Array.isArray(rows) && rows.length > 0;
+    },
+
+    async hasMatchRoundInPlay(userId, letter, categoryId, startedAfter) {
+      if (!UUID.test(userId) || !/^[A-Z]$/.test(letter)) throw new Error('Not a user id or a letter');
+      const response = await db.rest(
+        `match_players?user_id=eq.${userId}&submitted_at=is.null&started_at=gt.${encodeURIComponent(startedAfter)}` +
+          `&select=matches!inner(letter,category_ids,status)&matches.letter=eq.${letter}&matches.status=in.(open,full)`,
+      );
+      if (!response.ok) throw new Error(`Reading matches failed with ${response.status}`);
+      const rows = (await response.json()) as { matches?: { category_ids?: unknown } | null }[];
+      return Array.isArray(rows) && rows.some((r) => Array.isArray(r.matches?.category_ids) && r.matches.category_ids.includes(categoryId));
     },
   };
 }
