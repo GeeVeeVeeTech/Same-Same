@@ -110,7 +110,10 @@
           "image": "./assets/splash.png",
           "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#AEA598"
+          "backgroundColor": "#00A891",
+          "android": {
+            "imageWidth": 188
+          }
         }
       ],
       "expo-secure-store",
