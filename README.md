@@ -417,6 +417,7 @@ app/                      Expo Router routes: screens, plus one API route
   play.tsx                Play: timer with Marley docked beside it, 12 category rows
   results.tsx             Results: score and per-answer breakdown
   settings.tsx            Settings
+  game-settings.tsx       Game Settings: timer, letters in play, default way to answer
   about.tsx               About and credits
 src/
   game/                   Pure game logic and its tests. No React, no Expo.
@@ -542,7 +543,7 @@ Where Marley appears:
 
 #### Back buttons
 
-Every screen except the opening and Home has a back button in its header. Account, Settings and About use the phone's own. The others use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
+Every screen except the opening and Home has a back button in its header. Account, Game Settings and About use the phone's own. The others use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
 
 #### The background
 
