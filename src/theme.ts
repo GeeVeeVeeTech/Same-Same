@@ -9,7 +9,7 @@ export interface Palette {
   background: string;
   /** Cards, such as a category in play. */
   surface: string;
-  /** The header, the timer box and the Learn to play caption. */
+  /** The header, the timer box and the How to play caption. */
   panel: string;
   /** Secondary buttons and options that are not selected. */
   secondary: string;

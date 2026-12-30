@@ -41,7 +41,7 @@ export interface AslCaptureProps {
   /**
    * Optional. When set, a read that is not accepted is handed to the caller, which closes
    * the view, and the view does not show its own "Didn't catch that". `heard` is the
-   * recognized text. Learn to play uses this to count attempts.
+   * recognized text. How to play uses this to count attempts.
    */
   onRejected?: (verdict: Exclude<SignedAnswerVerdict, { kind: 'accepted' }>, heard: string) => void;
   /**

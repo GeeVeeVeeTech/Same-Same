@@ -1,6 +1,6 @@
-# Learn to play pictures
+# How to play pictures
 
-Learn to play is a walkthrough over a demo of the real play screen, so it needs
+How to play is a walkthrough over a demo of the real play screen, so it needs
 only one picture:
 
 | File | Shown on | What it should show |

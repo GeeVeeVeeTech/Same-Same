@@ -29,7 +29,7 @@ interface CategoryRowProps {
   hintBusy?: boolean;
   /** The player has no hint to spend. */
   hintDisabled?: boolean;
-  /** Learn to play: draw a ring around the Sign button or the Type / Sign switch. */
+  /** How to play: draw a ring around the Sign button or the Type / Sign switch. */
   highlight?: 'sign' | 'mode';
 }
 

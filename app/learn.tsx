@@ -47,7 +47,7 @@ function Spot({ lit, dim, style, children }: { lit: boolean; dim: boolean; style
 }
 
 /**
- * Learn to play: a guided walkthrough over a demo of the real play screen.
+ * How to play: a guided walkthrough over a demo of the real play screen.
  *
  *   1. Coach marks: the letter, the categories, the timer, Sign, Type, Finish round.
  *   2. The player signs one word for the first category, on the real recognition path.
@@ -266,7 +266,7 @@ export default function LearnScreen() {
                 variant="secondary"
                 style={styles.half}
                 onPress={skip}
-                hint={isReplay ? 'Closes Learn to play' : 'Skips Learn to play. You can open it later from Settings.'}
+                hint={isReplay ? 'Closes How to play' : 'Skips How to play. You can open it later from the main menu.'}
               />
             ) : null}
           </View>

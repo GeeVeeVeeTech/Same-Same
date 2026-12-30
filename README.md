@@ -173,7 +173,7 @@ The three clip-upload routes above stay until realtime has been proven on device
 
 To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKEN` and the matching `EXPO_PUBLIC_SIGN_SPEAK_APP_TOKEN` in `.env`, run `npx expo start`, and set `EXPO_PUBLIC_SIGN_SPEAK_PROXY_URL` to the dev server's address plus `/api/signspeak`.
 
-## Learn to play (first-run onboarding)
+## How to play (first-run onboarding)
 
 A guided walkthrough over a demo of the real play screen (letter B, three categories, the clock stopped). The screen is `app/learn.tsx`, the captions are in `src/learn/content.ts` and the step rules are in `src/learn/walkthrough.ts`.
 
@@ -190,7 +190,7 @@ When it shows (`src/learn/gating.ts`):
 - **New account:** shown while `profiles.onboarding_completed_at` is null.
 - **Returning player on a new install:** not shown. The mark is on the profile, and it is copied to the device after sign-in.
 - **Signed out:** offered once on first launch. That is remembered on the device, and copied to the profile on the next sign-in, so making an account later does not show it again.
-- **Finish or Skip** both mark it done. It can be opened again at any time from Settings; a replay changes nothing.
+- **Finish or Skip** both mark it done. It can be opened again at any time from the main menu; a replay changes nothing.
 
 ## Accounts (Supabase)
 
@@ -532,7 +532,7 @@ The rules that pick a state are pure functions in `mascotState.ts` (`mascotForPl
 Where Marley appears:
 
 - **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Let’s go! button, then holds her arms open, palms up. Let’s go! uncovers Home. See below.
-- **Home:** looking over the Play bone with her paws on it, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
+- **Home:** looking over the Play bone with her paws on it, both tilted a little, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
 - **Play:** 56 dp, docked beside the timer.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.

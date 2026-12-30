@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { StyleSheet, Switch, View } from 'react-native';
 
 import type { Appearance } from '@/appearance';
@@ -41,7 +40,6 @@ function Toggle({ field, label, detail }: { field: ToggleKey; label: string; det
 }
 
 export default function SettingsScreen() {
-  const router = useRouter();
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const toggleLetter = useGameStore((s) => s.toggleLetter);
@@ -114,12 +112,6 @@ export default function SettingsScreen() {
         <Body muted>
           {MODE_TEXT[signSpeakMode]}
         </Body>
-      </View>
-
-      <View style={styles.section}>
-        <Heading>Learn to play</Heading>
-        <Body muted>How to play, signing to the camera, fingerspelling, and a practice round with no timer.</Body>
-        <Button label="Open Learn to play" variant="secondary" onPress={() => router.push('/learn?replay=1')} />
       </View>
 
       <Button label="Reset to defaults" variant="secondary" onPress={resetSettings} />

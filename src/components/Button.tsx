@@ -13,6 +13,8 @@ interface ButtonProps {
   disabled?: boolean;
   /** A plain button, for one that is not about as wide as the screen. The rest are bones. */
   small?: boolean;
+  /** A thicker bone with larger text, for the one main button on a screen. */
+  big?: boolean;
   /** Extra detail for screen readers. */
   hint?: string;
   style?: StyleProp<ViewStyle>;
@@ -33,8 +35,8 @@ export function Button({ small, ...props }: ButtonProps) {
   return small ? <PlainButton {...props} /> : <BoneButton {...props} />;
 }
 
-/** A button about as wide as the screen: a bone. Every bone is the same thickness. */
-function BoneButton({ label, onPress, variant = 'primary', disabled, hint, style }: Omit<ButtonProps, 'small'>) {
+/** A button about as wide as the screen: a bone. Every bone is the same thickness, except a `big` one. */
+function BoneButton({ label, onPress, variant = 'primary', disabled, big, hint, style }: Omit<ButtonProps, 'small'>) {
   const { dark, highContrast } = useTheme();
   const gray = dark ? DISABLED_ON_BONE.dark : highContrast ? DISABLED_ON_BONE.lightHigh : DISABLED_ON_BONE.light;
   const color = disabled ? gray : variant === 'danger' ? DANGER_ON_BONE : ON_BONE;
@@ -46,14 +48,14 @@ function BoneButton({ label, onPress, variant = 'primary', disabled, hint, style
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.bone, pressed && styles.pressed, style]}>
+      style={({ pressed }) => [styles.bone, big && styles.bigBone, pressed && styles.pressed, style]}>
       <BoneArt faded={disabled} />
-      <Text font="button" style={[styles.label, styles.boneLabel, { color }]}>{label}</Text>
+      <Text font="button" style={[styles.label, styles.boneLabel, big && styles.bigLabel, { color }]}>{label}</Text>
     </Pressable>
   );
 }
 
-function PlainButton({ label, onPress, variant = 'primary', disabled, hint, style }: Omit<ButtonProps, 'small'>) {
+function PlainButton({ label, onPress, variant = 'primary', disabled, hint, style }: Omit<ButtonProps, 'small' | 'big'>) {
   const { colors, stroke } = useTheme();
   const off = disabled ? colors.disabled : null;
   const bg = off ? off.background : variant === 'primary' ? colors.primary : variant === 'danger' ? colors.danger : colors.secondary;
@@ -94,6 +96,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   // Baloo 2 is a tall font. This keeps two lines together on the shaft.
   boneLabel: { fontSize: 24, lineHeight: 32 },
+  bigBone: { minHeight: 106, paddingHorizontal: 50, paddingVertical: 24 },
+  bigLabel: { fontSize: 38, lineHeight: 48 },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.45 },
 });
