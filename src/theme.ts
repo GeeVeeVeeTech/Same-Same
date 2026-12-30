@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Appearance, Platform, useColorScheme } from 'react-native';
 
+import { showsDark } from '@/appearance';
 import { useGameStore } from '@/store/gameStore';
 
 export interface Palette {
@@ -94,6 +95,17 @@ function useHydrated(): boolean {
   return useSyncExternalStore(subscribeNever, () => true, () => false);
 }
 
+/**
+ * Gives the system's own parts of the app (alerts, the keyboard) the light or dark
+ * look chosen in Settings. Used once, in the root layout. Web has nothing to set.
+ */
+export function useNativeAppearance(): void {
+  const appearance = useGameStore((s) => s.settings.appearance);
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme(appearance === 'system' ? 'auto' : appearance);
+  }, [appearance]);
+}
+
 export function useTheme(): Theme {
   // The server cannot know the device's colour scheme, so it renders light. The
   // browser's first render must produce the same HTML or React reports a
@@ -101,7 +113,8 @@ export function useTheme(): Theme {
   // device in dark mode shows light for one frame on a full page load.
   const hydrated = useHydrated();
   const scheme = useColorScheme();
-  const isDark = hydrated && scheme === 'dark';
+  const appearance = useGameStore((s) => s.settings.appearance);
+  const isDark = hydrated && showsDark(appearance, scheme);
   const systemHigh = useSystemHighContrast();
   const forcedHigh = useGameStore((s) => s.settings.highContrast);
   const highContrast = systemHigh || forcedHigh;

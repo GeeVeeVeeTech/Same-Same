@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
+import type { Appearance } from '@/appearance';
 import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { Body, Heading, Screen } from '@/components/Screen';
@@ -83,6 +84,20 @@ export default function SettingsScreen() {
           onPress={(m) => updateSettings({ defaultInputMode: m })}
         />
         <Body muted>You can still switch for each answer during a round.</Body>
+      </View>
+
+      <View style={styles.section}>
+        <Heading>Appearance</Heading>
+        <Chips<Appearance>
+          role="radio"
+          options={[
+            { value: 'light', label: 'Light mode' },
+            { value: 'dark', label: 'Dark mode' },
+            { value: 'system', label: 'Follow system settings' },
+          ]}
+          isSelected={(a) => a === settings.appearance}
+          onPress={(a) => updateSettings({ appearance: a })}
+        />
       </View>
 
       <View style={styles.section}>

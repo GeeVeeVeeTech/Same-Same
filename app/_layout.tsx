@@ -5,7 +5,7 @@ import { AuthProvider } from '@/auth';
 import { HeaderBack, HeaderForfeit, HeaderLeaveResults } from '@/components/HeaderBack';
 import { Opening } from '@/opening/Opening';
 import { RoundEnd } from '@/opening/RoundEnd';
-import { useTheme } from '@/theme';
+import { useNativeAppearance, useTheme } from '@/theme';
 
 // Account, Settings and About keep the phone's own back button.
 const back = () => <HeaderBack />;
@@ -14,6 +14,7 @@ const leaveResults = () => <HeaderLeaveResults />;
 
 export default function RootLayout() {
   const { colors, dark } = useTheme();
+  useNativeAppearance();
   return (
     <AuthProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />

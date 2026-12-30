@@ -585,7 +585,7 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 - State is never shown by colour alone. Valid, invalid and selected states also carry a symbol or text.
 - Touch targets are at least 52 dp. Text scales with the system font size.
 - Controls have screen reader labels, roles and states. Timer warnings are also announced to screen readers.
-- High contrast follows the system setting (Increase Contrast on iOS, high-contrast text on Android) and can be forced on in Settings. Light and dark themes follow the system.
+- High contrast follows the system setting (Increase Contrast on iOS, high-contrast text on Android) and can be forced on in Settings. Light and dark themes follow the system unless Light mode or Dark mode is chosen in Settings, Appearance.
 
 ## Next steps
 
