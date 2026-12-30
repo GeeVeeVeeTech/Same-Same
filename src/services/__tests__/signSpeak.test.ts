@@ -5,7 +5,7 @@ import {
   createSignSpeakClient,
   describeSignSpeakError,
 } from '../signSpeak';
-import { chooseSignSpeakMode, getSignSpeakService } from '../index';
+import { chooseSignSpeakMode } from '../index';
 import { createMockSignSpeak } from '../signSpeakMock';
 
 type Reply = { status: number; body: unknown } | Error;
@@ -178,26 +178,21 @@ describe('choosing how to reach Sign-Speak', () => {
   const proxyUrl = 'https://example.expo.app/api/signspeak';
 
   it('uses the proxy whenever one is configured', () => {
-    expect(chooseSignSpeakMode({ proxyUrl, apiKey: 'k', isDev: true, useMock: false })).toBe('proxy');
-    expect(chooseSignSpeakMode({ proxyUrl, isDev: false, useMock: false })).toBe('proxy');
+    expect(chooseSignSpeakMode({ proxyUrl, apiKey: 'k', isDev: true })).toBe('proxy');
+    expect(chooseSignSpeakMode({ proxyUrl, isDev: false })).toBe('proxy');
   });
 
   it('allows the direct key in development only', () => {
-    expect(chooseSignSpeakMode({ apiKey: 'k', isDev: true, useMock: false })).toBe('direct');
-    expect(chooseSignSpeakMode({ apiKey: 'k', isDev: false, useMock: false })).toBe('unconfigured');
+    expect(chooseSignSpeakMode({ apiKey: 'k', isDev: true })).toBe('direct');
+    expect(chooseSignSpeakMode({ apiKey: 'k', isDev: false })).toBe('unconfigured');
   });
 
   it('falls back to the mock in development and to an error in production', () => {
-    expect(chooseSignSpeakMode({ isDev: true, useMock: false })).toBe('mock');
-    expect(chooseSignSpeakMode({ isDev: false, useMock: false })).toBe('unconfigured');
-  });
-
-  it('honours the mock setting first', () => {
-    expect(chooseSignSpeakMode({ proxyUrl, apiKey: 'k', isDev: false, useMock: true })).toBe('mock');
+    expect(chooseSignSpeakMode({ isDev: true })).toBe('mock');
+    expect(chooseSignSpeakMode({ isDev: false })).toBe('unconfigured');
   });
 
   it('describes the configuration error for players', () => {
     expect(describeSignSpeakError(new SignSpeakError('not-configured', 'x'))).toMatch(/configuration error/i);
-    expect(getSignSpeakService({ useMock: true }).kind).toBe('mock');
   });
 });

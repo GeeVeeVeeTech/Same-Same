@@ -29,8 +29,6 @@ import type { DailyOutcome } from '@/services/daily';
 
 export interface Settings extends RoundConfig {
   defaultInputMode: InputMode;
-  /** Use the mock Sign-Speak recognition service even when a Sign-Speak key is configured. */
-  useMockAsl: boolean;
   hapticsEnabled: boolean;
   /** Light, dark, or the same as the device. */
   appearance: Appearance;
@@ -43,7 +41,6 @@ export interface Settings extends RoundConfig {
 export const DEFAULT_SETTINGS: Settings = {
   ...DEFAULT_ROUND_CONFIG,
   defaultInputMode: 'keyboard',
-  useMockAsl: false,
   hapticsEnabled: true,
   appearance: 'system',
   highContrast: false,

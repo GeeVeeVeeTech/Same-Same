@@ -37,7 +37,6 @@ export default function PlayScreen() {
   const endsAt = useGameStore((s) => s.endsAt);
   const answers = useGameStore((s) => s.answers);
   const inputModes = useGameStore((s) => s.inputModes);
-  const useMockAsl = useGameStore((s) => s.settings.useMockAsl);
   const setAnswer = useGameStore((s) => s.setAnswer);
   const setInputMode = useGameStore((s) => s.setInputMode);
   const finishRound = useGameStore((s) => s.finishRound);
@@ -116,12 +115,12 @@ export default function PlayScreen() {
   );
 
   const service = useMemo(
-    () => getSignSpeakService({ useMock: useMockAsl, letter: () => useGameStore.getState().round?.letter }),
-    [useMockAsl],
+    () => getSignSpeakService({ letter: () => useGameStore.getState().round?.letter }),
+    [],
   );
 
   // Realtime sessions when this build can use them; null means clip upload.
-  const realtimeMint = useMemo(() => getRealtimeMinter({ useMock: useMockAsl }), [useMockAsl]);
+  const realtimeMint = useMemo(() => getRealtimeMinter(), []);
 
   // The clock stops while the player signs, and starts again when the sheet closes.
   const openSigning = useCallback(

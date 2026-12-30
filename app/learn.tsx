@@ -27,7 +27,6 @@ import {
 import { useCompleteLearn } from '@/learn/useLearnGate';
 import { INITIAL_WALK, WALK_STEP_COUNT, canRetry, canSign, stepNumber, walkReducer } from '@/learn/walkthrough';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
-import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 /** The demo clock runs from here to 0:00 on the "time runs out" step. */
@@ -66,7 +65,6 @@ export default function LearnScreen() {
   const isReplay = replay === '1';
   const completeLearn = useCompleteLearn();
   const reduceMotion = useReduceMotion();
-  const useMockAsl = useGameStore((s) => s.settings.useMockAsl);
 
   const [walk, dispatch] = useReducer(walkReducer, INITIAL_WALK);
   const [signing, setSigning] = useState(false);
@@ -79,8 +77,8 @@ export default function LearnScreen() {
   const explaining = step.kind === 'explain';
   const first = DEMO_CATEGORIES[0];
 
-  const service = useMemo(() => getSignSpeakService({ useMock: useMockAsl, letter: () => DEMO_LETTER }), [useMockAsl]);
-  const realtimeMint = useMemo(() => getRealtimeMinter({ useMock: useMockAsl }), [useMockAsl]);
+  const service = useMemo(() => getSignSpeakService({ letter: () => DEMO_LETTER }), []);
+  const realtimeMint = useMemo(() => getRealtimeMinter(), []);
 
   // The demo clock: stopped at the round length, except on the "time runs out" step,
   // where it counts down to 0:00 (or jumps there when the system asks for less motion).

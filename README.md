@@ -82,7 +82,7 @@ Sign-Speak issues **secret keys only**, and a secret key must not ship inside an
 | Development | Neither set | The mock service is used. |
 | Production | No proxy URL | Signing is refused with a configuration error; players can still type. The direct key is not read, and the bundler leaves it out of the build. |
 
-The "Use mock service" setting overrides all of these.
+To use the mock service on purpose, run a development build with neither variable set.
 
 ### The proxy
 

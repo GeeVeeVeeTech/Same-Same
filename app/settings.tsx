@@ -114,7 +114,6 @@ export default function SettingsScreen() {
         <Body muted>
           {MODE_TEXT[signSpeakMode]}
         </Body>
-        <Toggle field="useMockAsl" label="Use mock service" detail="Fake sign recognition, with no camera clip sent anywhere. For development and demos." />
       </View>
 
       <View style={styles.section}>
