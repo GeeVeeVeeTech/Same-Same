@@ -1,5 +1,5 @@
 /* The design kit's fonts for Marley's scenes, as data: on iOS and Android a scene is its own web page and cannot see the app's fonts.
-   Baloo 2 ExtraBold: the Play button. Nunito Bold: captions. Lexend Bold: both, when Easy-read font is on in Settings.
+   Baloo 2 ExtraBold: the Let’s go! button. Nunito Bold: captions. Lexend Bold: both, when Easy-read font is on in Settings.
    Letters, numbers and basic punctuation only, cut from assets/fonts with:
    pyftsubset FONT.ttf --unicodes=U+0020-007E,U+2019 --flavor=woff2 --layout-features=kern */
 const face=(name,data)=>`@font-face{font-family:"${name}";src:url(data:font/woff2;base64,${data}) format("woff2")}`;

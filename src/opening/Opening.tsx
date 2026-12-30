@@ -25,7 +25,7 @@ class Fallback extends Component<{ onError: () => void; children: ReactNode }, {
 
 /**
  * Shown over the app each time it is opened at Home: Marley walks down her hill, waves hello and
- * signs "Ready to play?". Her Play button uncovers the main menu. Links to other screens skip it.
+ * signs "Ready to play?". Her Let’s go! button uncovers the main menu. Links to other screens skip it.
  */
 export function Opening({ children }: { children: ReactNode }) {
   const pathname = usePathname();

@@ -1,7 +1,7 @@
 /* Marley's hand movements for the opening, in the same format as the motion files that track.js records from video.
    hello: an open-hand wave.
    ready: READY, then PLAY, recorded from a video of Jena signing it (readyMotion.js), with the raised brows of a yes/no question.
-   It ends with an invitation: arms open, palms up. She holds it until Play is pressed or she asks again.
+   It ends with an invitation: arms open, palms up. She holds it until Let’s go! is pressed or she asks again.
    Units are the signer's: 1 is the width of the shoulders, 0,0 is between them, x to the viewer's right, y down. */
 import{readyMotion,readyAgain}from'./readyMotion.js';
 const cl=v=>Math.max(0,Math.min(1,v)),ez=v=>(v=cl(v))*v*(3-2*v);

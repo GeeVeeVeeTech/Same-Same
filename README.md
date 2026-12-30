@@ -531,7 +531,7 @@ The rules that pick a state are pure functions in `mascotState.ts` (`mascotForPl
 
 Where Marley appears:
 
-- **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Play button, then holds her arms open, palms up. Play uncovers Home. See below.
+- **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Let’s go! button, then holds her arms open, palms up. Let’s go! uncovers Home. See below.
 - **Home:** looking over the Play bone with her paws on it, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
 - **Play:** 56 dp, docked beside the timer.
@@ -564,11 +564,11 @@ python3 scripts/prepare-mascot.py
 
 #### The opening (`src/opening`)
 
-`art/marley-opening.mp4` is a recording of an earlier version of the opening, with Marley's old design (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its Play button works.
+`art/marley-opening.mp4` is a recording of an earlier version of the opening, with Marley's old design (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its button works.
 
-`Opening.tsx` covers the app from the root layout until Play is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
+`Opening.tsx` covers the app from the root layout until Let’s go! is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
 
-`OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures, `bone.js` the bone behind the Play button (the same picture as `assets/buttons`), `fonts.js` the letters the scenes need, and `signs.js` her hand movements. A scene runs in its own web page on phones, so it cannot use the app's fonts or image files; that is why these are stored as data. With reduce motion on, the walk is left out.
+`OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures, `bone.js` the bone behind the Let’s go! button (the same picture as `assets/buttons`), `fonts.js` the letters the scenes need, and `signs.js` her hand movements. A scene runs in its own web page on phones, so it cannot use the app's fonts or image files; that is why these are stored as data. With reduce motion on, the walk is left out.
 
 **Over-the-air updates:** publish with `--platform ios` and `--platform android`, not `--platform all`. With `web.output` set to `server`, an export that includes web puts this component's script in `dist/client/`, where the phone update does not find it.
 

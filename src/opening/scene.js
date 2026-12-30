@@ -1,5 +1,5 @@
 /* Marley's opening scene: she walks down her hill to us, sits, sits up pretty, waves hello, puts her paws down,
-   and signs "Ready to play?" under a raised Play button, then opens her arms to invite us in. She asks again every few seconds until Play is pressed.
+   and signs "Ready to play?" under a raised Let’s go! button, then opens her arms to invite us in. She asks again every few seconds until it is pressed.
      const scene = openingScene(element, {pics, onPlay(){ ...open the main menu... }, top, bottom});
      scene.stop();
    A tap anywhere before the button is there skips to it. top and bottom: space to leave for a notch or home bar, in pixels. */
@@ -15,7 +15,7 @@ const REST=3.6,STEPS=5.5,begins=n=>{let s=0;for(const[p,d]of PLAN){if(p===n)retu
 const HEAD=205,TALL=642;/* the top of her head on a screen 900 high, and how tall she is at size 1, sitting up */
 export function openingScene(root,{pics,onPlay=()=>{},top=0,bottom=0}){
 root.classList.add('mo');
-root.innerHTML=`<canvas></canvas><div class="mo-dust"></div><div class="mo-dog"></div><div class="mo-front"></div><p class="mo-cap" aria-live="polite"></p><button class="mo-play" type="button" hidden><span><img alt="" src="${BONE.left}"><img alt="" src="${BONE.middle}"><img alt="" src="${BONE.right}"><b>Play</b></span></button>`;
+root.innerHTML=`<canvas></canvas><div class="mo-dust"></div><div class="mo-dog"></div><div class="mo-front"></div><p class="mo-cap" aria-live="polite"></p><button class="mo-play" type="button" hidden><span><img alt="" src="${BONE.left}"><img alt="" src="${BONE.middle}"><img alt="" src="${BONE.right}"><b>Let&rsquo;s go!</b></span></button>`;
 const[cv,dust,dog,front,cap,play]=root.children,calm=matchMedia('(prefers-reduced-motion:reduce)'),unload=Marley.load(pics);
 let W=0,k=1,end=1,base=858,head=HEAD,t=calm.matches?begins('breath'):0,last=0,raf=0,foot=0,over=false;
 const size=()=>{const w=root.clientWidth,h=root.clientHeight;if(!w||!h)return;k=h/900;W=w/k;
