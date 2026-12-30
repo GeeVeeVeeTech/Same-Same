@@ -61,7 +61,7 @@
     },
     "android": {
       "package": "com.t3hg33k.samesame",
-      "versionCode": 7,
+      "versionCode": 11,
       "adaptiveIcon": {
         "backgroundColor": "#00A891",
         "foregroundImage": "./assets/android-icon-foreground.png"
