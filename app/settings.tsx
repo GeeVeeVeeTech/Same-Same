@@ -26,7 +26,7 @@ function Toggle({ field, label, detail }: { field: ToggleKey; label: string; det
     <View style={styles.toggle}>
       <View style={styles.toggleText}>
         <Text style={[styles.toggleLabel, { color: colors.text }]}>{label}</Text>
-        {detail ? <Text style={[styles.toggleDetail, { color: colors.textMuted }]}>{detail}</Text> : null}
+        {detail ? <Text style={[styles.toggleDetail, { color: colors.textOnHill }]}>{detail}</Text> : null}
       </View>
       <Switch
         value={value}

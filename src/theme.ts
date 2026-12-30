@@ -8,6 +8,8 @@ export interface Palette {
   surface: string;
   text: string;
   textMuted: string;
+  /** Muted text that sits straight on the hill, not on a card: stronger than textMuted. */
+  textOnHill: string;
   border: string;
   primary: string;
   onPrimary: string;
@@ -21,25 +23,31 @@ export interface Palette {
 
 // Text/background pairs below meet WCAG AA (4.5:1); the high-contrast sets meet AAA (7:1).
 const light: Palette = {
-  background: '#F6F7FB', surface: '#FFFFFF', text: '#14161F', textMuted: '#4A5063', border: '#8A90A3',
+  background: '#F6F7FB', surface: '#FFFFFF', text: '#14161F', textMuted: '#4A5063', textOnHill: '#2A2E3B', border: '#8A90A3',
   primary: '#3B2FC9', onPrimary: '#FFFFFF', success: '#0B6B3A', onSuccess: '#FFFFFF',
   warning: '#FFC53D', onWarning: '#1F1600', danger: '#B3261E', onDanger: '#FFFFFF',
 };
 const dark: Palette = {
-  background: '#101218', surface: '#1B1E28', text: '#F2F3F7', textMuted: '#B4B9C9', border: '#6F768C',
+  background: '#101218', surface: '#1B1E28', text: '#F2F3F7', textMuted: '#B4B9C9', textOnHill: '#D5D9E4', border: '#6F768C',
   primary: '#A9A2FF', onPrimary: '#12104A', success: '#6FDC9F', onSuccess: '#00210F',
   warning: '#FFC53D', onWarning: '#1F1600', danger: '#FF8A80', onDanger: '#3B0A06',
 };
 const lightHigh: Palette = {
-  background: '#FFFFFF', surface: '#FFFFFF', text: '#000000', textMuted: '#1A1A1A', border: '#000000',
+  background: '#FFFFFF', surface: '#FFFFFF', text: '#000000', textMuted: '#1A1A1A', textOnHill: '#1A1A1A', border: '#000000',
   primary: '#1B0F8F', onPrimary: '#FFFFFF', success: '#004D25', onSuccess: '#FFFFFF',
   warning: '#FFD60A', onWarning: '#000000', danger: '#8A0000', onDanger: '#FFFFFF',
 };
 const darkHigh: Palette = {
-  background: '#000000', surface: '#000000', text: '#FFFFFF', textMuted: '#EDEDED', border: '#FFFFFF',
+  background: '#000000', surface: '#000000', text: '#FFFFFF', textMuted: '#EDEDED', textOnHill: '#EDEDED', border: '#FFFFFF',
   primary: '#C9C4FF', onPrimary: '#000000', success: '#8DF5B8', onSuccess: '#000000',
   warning: '#FFD60A', onWarning: '#000000', danger: '#FFB3AB', onDanger: '#000000',
 };
+
+/**
+ * How much of the background colour is laid over the hill (HillBackground). Text and
+ * textOnHill keep 4.5:1, and large primary text 3:1, on every part of the picture; less wash would break that.
+ */
+export const HILL_WASH = { light: 0.57, dark: 0.7 };
 
 /** Minimum touch target, in dp. Above the 44pt (iOS) and 48dp (Android) guidelines. */
 export const TOUCH = 52;

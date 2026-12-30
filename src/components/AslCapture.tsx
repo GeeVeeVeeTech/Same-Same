@@ -17,6 +17,7 @@ import { RADIUS, SPACE, useTheme } from '@/theme';
 import { Button } from './Button';
 import { AslRealtimeBody } from './AslRealtimeCapture';
 import { EmptyState } from './EmptyState';
+import { HillBackground } from './HillBackground';
 import { Mascot, mascotForPlay, mascotForRecognition, type MascotReaction } from './Mascot';
 import { Timer } from './Timer';
 
@@ -221,11 +222,12 @@ function AslCaptureBody({
 
   return (
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+        <HillBackground />
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.top}>
             <View style={styles.titles}>
               <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{categoryText}</Text>
-              <Text style={[styles.sub, { color: colors.textMuted }]}>Starts with {letter}</Text>
+              <Text style={[styles.sub, { color: colors.textOnHill }]}>Starts with {letter}</Text>
             </View>
             {/* Marley sits beside the timer, never over the camera preview. */}
             <Mascot

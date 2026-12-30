@@ -7,6 +7,7 @@ import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
 import { Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
+import { HillBackground } from '@/components/HillBackground';
 import {
   Mascot,
   REACTION_MS,
@@ -188,6 +189,7 @@ export default function PlayScreen() {
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <HillBackground />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={96}>
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
           <View style={styles.headerRow}>

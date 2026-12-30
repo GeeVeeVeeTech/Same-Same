@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AslCapture } from '@/components/AslCapture';
 import { Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
+import { HillBackground } from '@/components/HillBackground';
 import { Mascot, mascotForPlay } from '@/components/Mascot';
 import { Timer } from '@/components/Timer';
 import { DIDNT_CATCH_THAT } from '@/game';
@@ -170,6 +171,7 @@ export default function LearnScreen() {
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <HillBackground />
       <ScrollView ref={scroll} contentContainerStyle={styles.demo} keyboardShouldPersistTaps="handled">
         {/* The same header as the play screen: letter, Marley, timer. */}
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>

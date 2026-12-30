@@ -4,11 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SPACE, useTheme } from '@/theme';
 
-/** Scrolling page with safe-area padding and the themed background. */
+import { HillBackground } from './HillBackground';
+
+/** Scrolling page with safe-area padding, on Marley's hill. */
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
   const { colors } = useTheme();
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <HillBackground />
       {scroll ? (
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {children}
@@ -27,7 +30,7 @@ export function Heading(props: TextProps) {
 
 export function Body(props: TextProps & { muted?: boolean }) {
   const { colors } = useTheme();
-  return <Text {...props} style={[styles.body, { color: props.muted ? colors.textMuted : colors.text }, props.style]} />;
+  return <Text {...props} style={[styles.body, { color: props.muted ? colors.textOnHill : colors.text }, props.style]} />;
 }
 
 const styles = StyleSheet.create({
