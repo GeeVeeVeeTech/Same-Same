@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DIDNT_CATCH_THAT, judgeSignedAnswer, recognitionHint, rejectedReadDetail, type SignedAnswerVerdict } from '@/game';
@@ -14,10 +14,12 @@ import {
 } from '@/services';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
-import { Button } from './Button';
+import { BoneStack, Button } from './Button';
 import { AslRealtimeBody } from './AslRealtimeCapture';
 import { EmptyState } from './EmptyState';
+import { HillBackground } from './HillBackground';
 import { Mascot, mascotForPlay, mascotForRecognition, type MascotReaction } from './Mascot';
+import { Text } from './Text';
 import { Timer } from './Timer';
 
 export interface AslCaptureProps {
@@ -39,7 +41,7 @@ export interface AslCaptureProps {
   /**
    * Optional. When set, a read that is not accepted is handed to the caller, which closes
    * the view, and the view does not show its own "Didn't catch that". `heard` is the
-   * recognized text. Learn to play uses this to count attempts.
+   * recognized text. How to play uses this to count attempts.
    */
   onRejected?: (verdict: Exclude<SignedAnswerVerdict, { kind: 'accepted' }>, heard: string) => void;
   /**
@@ -217,15 +219,19 @@ function AslCaptureBody({
   const granted = permission?.granted === true;
   const blocked = permission != null && !permission.granted && !permission.canAskAgain;
   const denied = permission != null && !permission.granted && permission.status === 'denied';
+  // These show Marley and a message with their own buttons, so Close joins that stack.
+  const messageShown = phase.name === 'error' || (phase.name === 'ready' && (denied || !CAN_RECORD));
+  const close = <Button label="Close" variant="secondary" onPress={onClose} />;
   const showCamera = CAN_RECORD && granted && (phase.name === 'ready' || phase.name === 'recording');
 
   return (
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+        <HillBackground />
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.top}>
             <View style={styles.titles}>
               <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{categoryText}</Text>
-              <Text style={[styles.sub, { color: colors.textMuted }]}>Starts with {letter}</Text>
+              <Text style={[styles.sub, { color: colors.textOnHill }]}>Starts with {letter}</Text>
             </View>
             {/* Marley sits beside the timer, never over the camera preview. */}
             <Mascot
@@ -267,13 +273,6 @@ function AslCaptureBody({
             </View>
           ) : null}
 
-          {phase.name === 'ready' && CAN_RECORD && granted ? (
-            <Button label={cameraReady ? 'Start recording' : 'Starting camera…'} disabled={!cameraReady} onPress={startRecording} />
-          ) : null}
-          {phase.name === 'recording' ? (
-            <Button label="Stop and recognize" variant="danger" onPress={stopRecording} hint={`Recording stops by itself after ${MAX_CLIP_SECONDS} seconds`} />
-          ) : null}
-
           {phase.name === 'ready' && CAN_RECORD && !granted && denied ? (
             <EmptyState
               title="Camera is off"
@@ -285,8 +284,9 @@ function AslCaptureBody({
               actionLabel={blocked ? 'Open Settings' : 'Allow camera'}
               onAction={() => (blocked ? Linking.openSettings() : requestPermission())}
               secondaryLabel="Type instead"
-              onSecondary={() => onUseKeyboard('Camera access is off, so this answer switched to typing.')}
-            />
+              onSecondary={() => onUseKeyboard('Camera access is off, so this answer switched to typing.')}>
+              {close}
+            </EmptyState>
           ) : null}
           {phase.name === 'ready' && CAN_RECORD && !granted && !denied ? (
             <View style={styles.block}>
@@ -308,17 +308,9 @@ function AslCaptureBody({
               title="No camera here"
               message="Recording video is not available in the web version. Use the mobile app to sign, or type instead."
               actionLabel="Type instead"
-              onAction={() => onUseKeyboard()}
-            />
-          ) : null}
-
-          {phase.name === 'ready' && service.kind === 'mock' ? (
-            <Button
-              label="Skip camera (mock result)"
-              variant="secondary"
-              hint="Development only. Gets a result from the mock service without recording."
-              onPress={() => recognize('mock://no-clip')}
-            />
+              onAction={() => onUseKeyboard()}>
+              {close}
+            </EmptyState>
           ) : null}
 
           {phase.name === 'recognizing' ? (
@@ -343,17 +335,6 @@ function AslCaptureBody({
             </View>
           ) : null}
 
-          {phase.name === 'recognizing' ? (
-            <Button
-              label="Cancel"
-              variant="secondary"
-              onPress={() => {
-                abort.current?.abort();
-                setPhase({ name: 'ready' });
-              }}
-            />
-          ) : null}
-
           {phase.name === 'error' ? (
             <EmptyState
               title={phase.unclear ? DIDNT_CATCH_THAT : 'That did not work'}
@@ -361,18 +342,45 @@ function AslCaptureBody({
               actionLabel="Try again"
               onAction={() => setPhase({ name: 'ready' })}
               secondaryLabel="Type instead"
-              onSecondary={() => (phase.unclear ? onUseKeyboard() : onUseKeyboard(`${phase.message} Switched to typing.`))}
-            />
+              onSecondary={() => (phase.unclear ? onUseKeyboard() : onUseKeyboard(`${phase.message} Switched to typing.`))}>
+              {close}
+            </EmptyState>
           ) : null}
 
-          {phase.name !== 'error' && !(phase.name === 'ready' && (denied || !CAN_RECORD)) ? (
-            <Button
-              label="Type instead"
-              variant="secondary"
-              onPress={() => onUseKeyboard(blocked ? 'Camera access is off, so this answer switched to typing.' : undefined)}
-            />
-          ) : null}
-          <Button label="Close" variant="secondary" onPress={onClose} />
+          <BoneStack>
+            {phase.name === 'ready' && CAN_RECORD && granted ? (
+              <Button label={cameraReady ? 'Start recording' : 'Starting camera…'} disabled={!cameraReady} onPress={startRecording} />
+            ) : null}
+            {phase.name === 'recording' ? (
+              <Button label="Stop and recognize" variant="danger" onPress={stopRecording} hint={`Recording stops by itself after ${MAX_CLIP_SECONDS} seconds`} />
+            ) : null}
+            {phase.name === 'ready' && service.kind === 'mock' ? (
+              <Button
+                label="Skip camera (mock result)"
+                variant="secondary"
+                hint="Development only. Gets a result from the mock service without recording."
+                onPress={() => recognize('mock://no-clip')}
+              />
+            ) : null}
+            {phase.name === 'recognizing' ? (
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onPress={() => {
+                  abort.current?.abort();
+                  setPhase({ name: 'ready' });
+                }}
+              />
+            ) : null}
+            {!messageShown ? (
+              <Button
+                label="Type instead"
+                variant="secondary"
+                onPress={() => onUseKeyboard(blocked ? 'Camera access is off, so this answer switched to typing.' : undefined)}
+              />
+            ) : null}
+            {messageShown ? null : close}
+          </BoneStack>
         </ScrollView>
       </SafeAreaView>
   );

@@ -1,15 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { Mascot } from '@/components/Mascot';
 import { MatchResults } from '@/components/MatchResults';
 import { RoundStartInterstitial } from '@/components/RoundStartInterstitial';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
+import { Text } from '@/components/Text';
 import { formatTime, spokenTime } from '@/game';
 import { modeLabel, resultPlayersFromMatch, seatStateText } from '@/multiplayer/text';
 import {
@@ -225,8 +226,10 @@ export default function MatchScreen() {
     return (
       <Screen>
         <MatchResults letter={match.letter ?? ''} categories={match.results.categories} players={resultPlayersFromMatch(match)} />
-        <Button label={busy === 'find' ? 'Finding players…' : `Play another ${modeLabel(match.mode)} match`} disabled={busy !== null} onPress={() => findAnother(match.mode)} />
-        <Button label="Back to Multiplayer" variant="secondary" onPress={back} />
+        <BoneStack>
+          <Button label={busy === 'find' ? 'Finding players…' : `Play another ${modeLabel(match.mode)} match`} disabled={busy !== null} onPress={() => findAnother(match.mode)} />
+          <Button label="Back to Multiplayer" variant="secondary" onPress={back} />
+        </BoneStack>
         {problem ? <Body accessibilityRole="alert">{problem}</Body> : null}
       </Screen>
     );

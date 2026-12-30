@@ -1,14 +1,15 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { EmptyState } from '@/components/EmptyState';
 import { Mascot } from '@/components/Mascot';
 import { MatchResults } from '@/components/MatchResults';
 import { RoundStartInterstitial } from '@/components/RoundStartInterstitial';
 import { Body, Heading, Screen } from '@/components/Screen';
+import { Text, TextInput } from '@/components/Text';
 import { confirm } from '@/confirm';
 import { MATCH_MAX_PLAYERS, MATCH_MIN_PLAYERS, MAX_PLAYER_NAME_LENGTH, currentPlayer, formatTime, passAndPlayResults } from '@/game';
 import { resultPlayersFromPass } from '@/multiplayer/text';
@@ -89,7 +90,7 @@ export default function PassAndPlayScreen() {
         </View>
 
         <Body muted>
-          Each player gets {formatTime(timerSeconds)}. Change the timer in Settings.
+          Each player gets {formatTime(timerSeconds)}. Change the timer in Game Settings.
         </Body>
         <Button label="Start game" onPress={() => startPassGame(names.slice(0, count))} />
       </Screen>
@@ -105,8 +106,10 @@ export default function PassAndPlayScreen() {
     return (
       <Screen>
         <MatchResults letter={game.round.letter} categories={game.round.categories} players={resultPlayersFromPass(results)} />
-        <Button label="Play again" hint="A new letter and new categories, with the same players" onPress={() => startPassGame(game.players.map((p) => p.name))} />
-        <Button label="Home" variant="secondary" onPress={leave} />
+        <BoneStack>
+          <Button label="Play again" hint="A new letter and new categories, with the same players" onPress={() => startPassGame(game.players.map((p) => p.name))} />
+          <Button label="Home" variant="secondary" onPress={leave} />
+        </BoneStack>
       </Screen>
     );
   }
@@ -130,12 +133,14 @@ export default function PassAndPlayScreen() {
             : 'Same letter, same categories. The answers so far are hidden until everyone has played.'}
         </Body>
       </View>
-      <Button label={`I'm ${player.name}. Start my round`} onPress={() => setStarting(true)} />
-      <Button
-        label="Quit game"
-        variant="secondary"
-        onPress={() => confirm('Quit this game?', 'Nobody\'s answers will be scored.', 'Quit', leave)}
-      />
+      <BoneStack>
+        <Button label={`I'm ${player.name}. Start my round`} onPress={() => setStarting(true)} />
+        <Button
+          label="Quit game"
+          variant="secondary"
+          onPress={() => confirm('Quit this game?', 'Nobody\'s answers will be scored.', 'Quit', leave)}
+        />
+      </BoneStack>
 
       {starting ? (
         <RoundStartInterstitial

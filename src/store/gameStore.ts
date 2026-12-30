@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import type { Appearance } from '@/appearance';
 import { CATEGORY_BANK } from '@/data/categoryBank';
 import {
   DEFAULT_ROUND_CONFIG,
@@ -32,19 +33,22 @@ import type { DailyOutcome } from '@/services/daily';
 
 export interface Settings extends RoundConfig {
   defaultInputMode: InputMode;
-  /** Use the mock Sign-Speak recognition service even when a Sign-Speak key is configured. */
-  useMockAsl: boolean;
   hapticsEnabled: boolean;
+  /** Light, dark, or the same as the device. */
+  appearance: Appearance;
   /** Force the high-contrast palette. The system setting is honoured either way. */
   highContrast: boolean;
+  /** Show text in Lexend, a font made to be easier to read. */
+  easyReadFont: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   ...DEFAULT_ROUND_CONFIG,
   defaultInputMode: 'keyboard',
-  useMockAsl: false,
   hapticsEnabled: true,
+  appearance: 'system',
   highContrast: false,
+  easyReadFont: false,
 };
 
 export type RoundStatus = 'idle' | 'setup' | 'playing' | 'finished';

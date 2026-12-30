@@ -6,3 +6,6 @@ export const CREDITS = {
   /** Marley, the mascot, is this person's dog. */
   marleyOwner: 'Jesse',
 } as const;
+
+/** Shown under the Same-Same logo. */
+export const TAGLINE = 'Sit. Stay. Sign.';

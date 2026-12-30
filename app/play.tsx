@@ -1,12 +1,14 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
+import { useForfeitRound } from '@/components/HeaderBack';
+import { HillBackground } from '@/components/HillBackground';
 import {
   Mascot,
   REACTION_MS,
@@ -15,23 +17,17 @@ import {
   timerPhrase,
   type MascotReaction,
 } from '@/components/Mascot';
+import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
-import { confirm } from '@/confirm';
 import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { hintFailureText, spendHint } from '@/services/hints';
-import { useGameStore, type GameMode } from '@/store/gameStore';
+import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 const WARNING_SHOWN_MS = 6000;
-
-function quitWarning(mode: GameMode): string {
-  if (mode === 'pass') return 'This ends the game for every player. Nobody\'s answers will be scored.';
-  if (mode === 'match') return 'Your answers so far will be lost, and the clock for this match keeps running.';
-  return 'Your answers will not be scored.';
-}
 
 export default function PlayScreen() {
   const router = useRouter();
@@ -41,11 +37,10 @@ export default function PlayScreen() {
   const endsAt = useGameStore((s) => s.endsAt);
   const answers = useGameStore((s) => s.answers);
   const inputModes = useGameStore((s) => s.inputModes);
-  const useMockAsl = useGameStore((s) => s.settings.useMockAsl);
   const setAnswer = useGameStore((s) => s.setAnswer);
   const setInputMode = useGameStore((s) => s.setInputMode);
   const finishRound = useGameStore((s) => s.finishRound);
-  const abandonRound = useGameStore((s) => s.abandonRound);
+  const forfeitRound = useForfeitRound();
   const pauseTimer = useGameStore((s) => s.pauseTimer);
   const resumeTimer = useGameStore((s) => s.resumeTimer);
   const answerLog = useGameStore((s) => s.answerLog);
@@ -117,13 +112,24 @@ export default function PlayScreen() {
     else router.replace('/results');
   }, [status, mode, matchId, router]);
 
+  // Android's own back button does the same as the one in the header: it asks, then forfeits.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        forfeitRound();
+        return true;
+      });
+      return () => sub.remove();
+    }, [forfeitRound]),
+  );
+
   const service = useMemo(
-    () => getSignSpeakService({ useMock: useMockAsl, letter: () => useGameStore.getState().round?.letter }),
-    [useMockAsl],
+    () => getSignSpeakService({ letter: () => useGameStore.getState().round?.letter }),
+    [],
   );
 
   // Realtime sessions when this build can use them; null means clip upload.
-  const realtimeMint = useMemo(() => getRealtimeMinter({ useMock: useMockAsl }), [useMockAsl]);
+  const realtimeMint = useMemo(() => getRealtimeMinter(), []);
 
   // The clock stops while the player signs, and starts again when the sheet closes.
   const openSigning = useCallback(
@@ -203,6 +209,7 @@ export default function PlayScreen() {
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <HillBackground />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={96}>
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
           <View style={styles.headerRow}>
@@ -210,7 +217,7 @@ export default function PlayScreen() {
               accessible
               accessibilityLabel={`Round letter ${round.letter}`}
               style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.letter, { color: colors.onPrimary }]}>{round.letter}</Text>
+              <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{round.letter}</Text>
             </View>
             {/* Marley is docked beside the timer, never over the answers. */}
             <View style={styles.dock}>
@@ -240,7 +247,7 @@ export default function PlayScreen() {
                 styles.warning,
                 { backgroundColor: critical ? colors.danger : colors.warning, borderColor: critical ? colors.onDanger : colors.onWarning },
               ]}>
-              <Text style={[styles.warningText, { color: critical ? colors.onDanger : colors.onWarning }]}>
+              <Text font="banner" style={[styles.warningText, { color: critical ? colors.onDanger : colors.onWarning }]}>
                 ⚠ {timerPhrase(warning)}!
               </Text>
             </View>
@@ -267,17 +274,14 @@ export default function PlayScreen() {
               hintDisabled={!canHint}
             />
           ))}
-          <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />
-          <Button
-            label="Quit round"
-            variant="secondary"
-            onPress={() =>
-              confirm('Quit this round?', quitWarning(mode), 'Quit', () => {
-                router.dismissTo('/');
-                abandonRound();
-              })
-            }
-          />
+          <BoneStack>
+            <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />
+            <Button
+              label="Quit round"
+              variant="secondary"
+              onPress={forfeitRound}
+            />
+          </BoneStack>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -327,6 +331,6 @@ const styles = StyleSheet.create({
   turn: { fontSize: 20, fontWeight: '800' },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
-  letter: { fontSize: 48, fontWeight: '900' },
+  letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { padding: SPACE.md, gap: SPACE.md, width: '100%', maxWidth: 640, alignSelf: 'center' },
 });

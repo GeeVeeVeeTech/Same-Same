@@ -1,9 +1,11 @@
-import { StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { SPACE, useTheme } from '@/theme';
 
-import { Button } from './Button';
+import { BoneStack, Button } from './Button';
 import { Mascot } from './Mascot';
+import { Text } from './Text';
 
 interface EmptyStateProps {
   title?: string;
@@ -12,10 +14,12 @@ interface EmptyStateProps {
   onAction: () => void;
   secondaryLabel?: string;
   onSecondary?: () => void;
+  /** More wide buttons, stacked under these. */
+  children?: ReactNode;
 }
 
 /** Shared empty / error state: sleepy Marley, a message, and a way forward. */
-export function EmptyState({ title, message, actionLabel, onAction, secondaryLabel, onSecondary }: EmptyStateProps) {
+export function EmptyState({ title, message, actionLabel, onAction, secondaryLabel, onSecondary, children }: EmptyStateProps) {
   const { colors } = useTheme();
   return (
     <View style={styles.box}>
@@ -28,10 +32,13 @@ export function EmptyState({ title, message, actionLabel, onAction, secondaryLab
       <Text accessibilityRole="alert" style={[styles.message, { color: colors.text }]}>
         {message}
       </Text>
-      <Button label={actionLabel} onPress={onAction} style={styles.button} />
-      {secondaryLabel && onSecondary ? (
-        <Button label={secondaryLabel} variant="secondary" onPress={onSecondary} style={styles.button} />
-      ) : null}
+      <BoneStack>
+        <Button label={actionLabel} onPress={onAction} />
+        {secondaryLabel && onSecondary ? (
+          <Button label={secondaryLabel} variant="secondary" onPress={onSecondary} />
+        ) : null}
+        {children}
+      </BoneStack>
     </View>
   );
 }
@@ -40,5 +47,4 @@ const styles = StyleSheet.create({
   box: { alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.lg },
   title: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
   message: { fontSize: 18, lineHeight: 26, textAlign: 'center' },
-  button: { alignSelf: 'stretch' },
 });

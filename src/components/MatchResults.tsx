@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { Category } from '@/game';
 import { answerOutcome, placeText, pointsLabel, winnerText, type ResultPlayer } from '@/multiplayer/text';
@@ -6,6 +6,7 @@ import { RADIUS, SPACE, useTheme } from '@/theme';
 
 import { Mascot } from './Mascot';
 import { Heading } from './Screen';
+import { Text } from './Text';
 
 interface MatchResultsProps {
   letter: string;
@@ -32,7 +33,7 @@ export function MatchResults({ letter, categories, players }: MatchResultsProps)
         <Text accessibilityRole="header" style={[styles.winner, { color: colors.text }]}>
           {winnerText(players)}
         </Text>
-        <Text style={[styles.sub, { color: colors.textMuted }]}>Letter {letter}</Text>
+        <Text style={[styles.sub, { color: colors.textOnHill }]}>Letter {letter}</Text>
       </View>
 
       <View style={[styles.card, card]}>

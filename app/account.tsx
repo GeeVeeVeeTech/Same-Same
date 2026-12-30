@@ -1,11 +1,12 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { appleNativeAvailable, useAuth, type SignInResult } from '@/auth';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { Body, Heading, Screen } from '@/components/Screen';
+import { Text, TextInput } from '@/components/Text';
 import { confirm } from '@/confirm';
 import { HINTS_PER_SCORED_DAILY } from '@/game';
 import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
@@ -20,6 +21,8 @@ export default function AccountScreen() {
   const router = useRouter();
   const auth = useAuth();
   const { colors, dark, stroke } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const focus = focused ? colors.focus : null;
   const [appleNative, setAppleNative] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -103,10 +106,13 @@ export default function AccountScreen() {
             style={styles.appleButton}
             onPress={() => !busy && void run(() => auth.signInWithApple(true))}
           />
-        ) : (
-          <Button label="Sign in with Apple" disabled={busy} onPress={() => void run(() => auth.signInWithApple(false))} />
-        )}
-        <Button label="Sign in with Google" variant="secondary" disabled={busy} onPress={() => void run(auth.signInWithGoogle)} />
+        ) : null}
+        <BoneStack>
+          {appleNative ? null : (
+            <Button label="Sign in with Apple" disabled={busy} onPress={() => void run(() => auth.signInWithApple(false))} />
+          )}
+          <Button label="Sign in with Google" variant="secondary" disabled={busy} onPress={() => void run(auth.signInWithGoogle)} />
+        </BoneStack>
         {busy ? <ActivityIndicator accessibilityLabel="Signing in" color={colors.text} /> : null}
         {message ? (
           <Text accessibilityRole="alert" style={[styles.message, { color: colors.text }]}>{message}</Text>
@@ -134,7 +140,14 @@ export default function AccountScreen() {
             autoCapitalize="words"
             autoCorrect={false}
             accessibilityLabel="Display name"
-            style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            selectionColor={colors.focus ?? undefined}
+            style={[
+              styles.input,
+              { color: colors.text, backgroundColor: colors.surface, borderColor: focus ?? colors.border, borderWidth: stroke },
+              focus ? { outlineColor: focus } : null,
+            ]}
           />
           <Button
             label="Save name"
@@ -153,21 +166,23 @@ export default function AccountScreen() {
         <Text accessibilityRole="alert" style={[styles.message, { color: colors.text }]}>{message}</Text>
       ) : null}
 
-      <Button label="Sign out" variant="secondary" disabled={busy} onPress={() => void save(async () => (await auth.signOut(), null))} />
-      <Button
-        label="Delete account"
-        variant="danger"
-        disabled={busy}
-        hint="Permanently deletes your account, profile and scores"
-        onPress={() =>
-          confirm(
-            'Delete your account?',
-            'This permanently deletes your account, your profile and your scores. It cannot be undone.',
-            'Delete account',
-            () => void save(auth.deleteAccount),
-          )
-        }
-      />
+      <BoneStack>
+        <Button label="Sign out" variant="secondary" disabled={busy} onPress={() => void save(async () => (await auth.signOut(), null))} />
+        <Button
+          label="Delete account"
+          variant="danger"
+          disabled={busy}
+          hint="Permanently deletes your account, profile and scores"
+          onPress={() =>
+            confirm(
+              'Delete your account?',
+              'This permanently deletes your account, your profile and your scores. It cannot be undone.',
+              'Delete account',
+              () => void save(auth.deleteAccount),
+            )
+          }
+        />
+      </BoneStack>
     </Screen>
   );
 }

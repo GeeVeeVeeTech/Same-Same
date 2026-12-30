@@ -1,12 +1,13 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { EmptyState } from '@/components/EmptyState';
 import { RoundStartInterstitial } from '@/components/RoundStartInterstitial';
 import { Body, Heading, Screen } from '@/components/Screen';
+import { Text } from '@/components/Text';
 import { TIMER_OPTIONS_SECONDS, formatTime, spokenTime } from '@/game';
 import { haptic } from '@/haptics';
 import { useGameStore } from '@/store/gameStore';
@@ -49,10 +50,11 @@ export default function SetupScreen() {
     <Screen>
       <View style={[styles.letterCard, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: stroke }]}>
         <Body muted>Your letter</Body>
-        <Text accessibilityLabel={`The letter is ${round.letter}`} style={[styles.letter, { color: colors.primary }]}>
+        <Text font="button" accessibilityLabel={`The letter is ${round.letter}`} style={[styles.letter, { color: colors.primary }]}>
           {round.letter}
         </Text>
         <Button
+          small
           label="Roll a different letter"
           variant="secondary"
           onPress={() => {

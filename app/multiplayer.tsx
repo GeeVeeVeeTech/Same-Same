@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import type { MatchMode } from '@/game';
@@ -84,18 +84,20 @@ export default function MultiplayerScreen() {
               You are matched with other players. Everyone plays the round on their own time, and the results come when all
               have played.
             </Body>
-            <Button
-              label={finding === '1v1' ? 'Finding a player…' : '1v1'}
-              hint="A match against one other player"
-              disabled={finding !== null}
-              onPress={() => find('1v1')}
-            />
-            <Button
-              label={finding === 'group' ? 'Finding players…' : 'Group (up to 4)'}
-              hint="A match with up to four players"
-              disabled={finding !== null}
-              onPress={() => find('group')}
-            />
+            <BoneStack>
+              <Button
+                label={finding === '1v1' ? 'Finding a player…' : '1v1'}
+                hint="A match against one other player"
+                disabled={finding !== null}
+                onPress={() => find('1v1')}
+              />
+              <Button
+                label={finding === 'group' ? 'Finding players…' : 'Group (up to 4)'}
+                hint="A match with up to four players"
+                disabled={finding !== null}
+                onPress={() => find('group')}
+              />
+            </BoneStack>
             {findError ? <Body accessibilityRole="alert">{findError}</Body> : null}
           </>
         )}
@@ -111,15 +113,17 @@ export default function MultiplayerScreen() {
           ) : matches.length === 0 ? (
             <Body muted>No matches yet.</Body>
           ) : (
-            matches.map((match) => (
-              <Button
-                key={match.id}
-                label={`${modeLabel(match.mode)} · ${matchStatusText(match)}`}
-                variant="secondary"
-                hint="Opens this match"
-                onPress={() => open(match.id)}
-              />
-            ))
+            <BoneStack>
+              {matches.map((match) => (
+                <Button
+                  key={match.id}
+                  label={`${modeLabel(match.mode)} · ${matchStatusText(match)}`}
+                  variant="secondary"
+                  hint="Opens this match"
+                  onPress={() => open(match.id)}
+                />
+              ))}
+            </BoneStack>
           )}
         </View>
       ) : null}

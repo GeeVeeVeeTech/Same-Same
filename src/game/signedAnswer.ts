@@ -16,7 +16,7 @@ import { checkAnswer } from './answers';
  */
 export const CONFIDENCE_FLOOR = 0.65;
 
-/** Scattergories-style answers are one word, or two at most. */
+/** Answers are one word, or two at most. */
 export const MAX_ANSWER_WORDS = 2;
 
 /** Leading words that are never part of the answer. */
