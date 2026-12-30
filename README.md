@@ -4,12 +4,11 @@ A mobile word game in the style of Scattergories, with ASL input. Roll a letter,
 
 ## Credits
 
+- Created by Jesse Ragsdale, with Jena White and Rachel Schulbaum
 - Built by GENEVIEVE Technology
-- Written by Jesse Ragsdale
-- Co-written with Jena White and Rachel Schulbaum
-- Created for the Sign-Speak Hackathon
+- Made for the Sign-Speak Hackathon
 
-Marley is based on the creator's dog.
+Marley is Jesse's fawn Akita.
 
 ## Setup
 

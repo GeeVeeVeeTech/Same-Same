@@ -22,24 +22,25 @@ export default function AboutScreen() {
 
       <View style={styles.section}>
         <Heading>Credits</Heading>
-        <Body>Built by {CREDITS.builtBy}</Body>
-        <Body>Written by {CREDITS.writtenBy}</Body>
-        <Body>Co-written with {CREDITS.coWrittenWith.join(' and ')}</Body>
-        <Body>Created for the {CREDITS.createdFor}</Body>
+        <Body>
+          Created by {CREDITS.createdBy}, with {CREDITS.createdWith.join(' and ')}.
+        </Body>
+        <Body>Built by {CREDITS.builtBy}.</Body>
+        <Body>Made for the {CREDITS.createdFor}.</Body>
       </View>
 
       <View style={styles.section}>
         <Heading>Marley</Heading>
         <Body>
-          Marley, the mascot, is a fawn Akita based on the creator&apos;s dog. She cheers you on while you play.
+          Marley, the mascot, is {CREDITS.marleyOwner}&apos;s fawn Akita. She cheers you on while you play.
         </Body>
       </View>
 
       <View style={styles.section}>
-        <Heading>Sign recognition</Heading>
+        <Heading>Sign language recognition (SLR)</Heading>
         <Body>
-          ASL recognition is provided by Sign-Speak. When you sign an answer, the video clip is sent
-          to Sign-Speak to be recognized. The app does not save it.
+          SLR is provided by Sign-Speak. When you sign an answer, the video is sent to
+          Sign-Speak for processing. The app does not save it.
         </Body>
       </View>
     </Screen>
