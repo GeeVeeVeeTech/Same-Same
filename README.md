@@ -10,6 +10,16 @@ A mobile word game in the style of Scattergories, with ASL input. Roll a letter,
 
 Marley is Jesse's fawn Akita.
 
+## Contents
+
+| To do this | Read |
+| - | - |
+| Run the app on your machine | [Setup](#setup), [Environment](#environment) |
+| Understand or deploy the Sign-Speak proxy | [Why there is a proxy](#why-there-is-a-proxy), [The proxy](#the-proxy), [Deploying the proxy](#deploying-the-proxy-eas-hosting) |
+| Learn how a feature works and how to set it up | [Learn to play](#learn-to-play-first-run-onboarding), [Accounts](#accounts-supabase), [Daily Letter](#daily-letter), [Hints](#hints), [Buying hints](#buying-hints), [Multiplayer](#multiplayer) |
+| Find your way around the code | [Architecture](#architecture) |
+| See what is left to do | [Next steps](#next-steps) |
+
 ## Setup
 
 Requires Node 22.13 or later. On Node 20 the dev server crashes on start (`Promise.withResolvers is not a function`). With nvm, run `nvm use` in the project folder; `.nvmrc` selects Node 22.
@@ -59,7 +69,9 @@ Notes for testing ASL input:
 | `SIGN_SPEAK_ALLOWED_ORIGINS` | Server only | Optional. Comma-separated web origins, other than the proxy's own, that may call the proxy from a browser. `localhost` is always allowed. `*` stands for the start of a host name (`https://*.on.expo.app` allows Expo tunnel addresses); use a wildcard on a development deployment only. On EAS Hosting, setting it at all opens the proxy to every web origin (see below), so leave it unset in production. |
 | `EXPO_PUBLIC_SUPABASE_URL` | App | Optional. Supabase project address. With it or the key unset, the game runs signed out. |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | App | Optional. Supabase publishable key (public). `EXPO_PUBLIC_SUPABASE_ANON_KEY` is read as a fallback. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by `/api/account/delete`. Never bundled into the app. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase service role / secret key, used by every API route that reads or writes the database (account deletion, Daily Letter, hints, purchases, matches). Never bundled into the app. |
+| `SUPABASE_URL` | Server only | Optional. Supabase project address for the API routes. `EXPO_PUBLIC_SUPABASE_URL` is used when it is unset. |
+| `DAILY_CRON_SECRET` | Server only | Lets the day-end job call `/api/daily/finalize` (see Daily Letter). |
 | `EXPO_PUBLIC_API_BASE_URL` | App | Optional. Server that hosts the API routes, when it is not the Sign-Speak proxy's. |
 | `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | App | Optional. RevenueCat public iOS key (`appl_...`). Without it, the Hints screen shows no packs to buy on iOS. |
 | `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` | App | Optional. RevenueCat public Android key (`goog_...`). Without it, the Hints screen shows no packs to buy on Android. |
@@ -209,14 +221,14 @@ Code: `src/auth/` (provider, sign-in flows, storage), `src/services/supabase.ts`
 
 ### Setup
 
-1. **Apply the migration.** With the Supabase CLI:
+1. **Apply the migrations.** With the Supabase CLI:
 
    ```bash
    npx supabase link --project-ref <project-ref>
    npx supabase db push
    ```
 
-   Or paste `supabase/migrations/20261223000100_profiles.sql` into the SQL editor in the Supabase dashboard and run it.
+   This applies every file in `supabase/migrations/`, in order, that the database does not have yet. Accounts need the first one, `20261223000100_profiles.sql`; the later sections name theirs.
 
 2. **Set the app variables** in `.env` (and in the EAS environments used for builds):
 
@@ -491,28 +503,41 @@ npx supabase db push
 ## Architecture
 
 ```
-app/                      Expo Router routes: screens, plus one API route
-  api/signspeak/[...path]+api.ts   Sign-Speak proxy (server only)
+app/                      Expo Router routes: one file per screen
   index.tsx               Home
   setup.tsx               Round Setup: letter, timer, then the round-start interstitial
   play.tsx                Play: timer with Marley docked beside it, 12 category rows
   results.tsx             Results: score and per-answer breakdown
+  daily.tsx               Daily Letter
+  leaderboard.tsx         Daily Letter leaderboard
+  multiplayer.tsx         Multiplayer: pick a mode, see your matches
+  pass.tsx                Pass and play
+  match.tsx               One turn-based match
+  learn.tsx               Learn to play
+  account.tsx             Sign in, display name, delete account
+  hints.tsx               Hint balance and packs to buy
   settings.tsx            Settings
   about.tsx               About and credits
+  auth/callback.tsx       Where a browser sign-in returns to
+  api/                    Server routes. They run on the server, never on the phone
 src/
   game/                   Pure game logic and its tests. No React, no Expo.
-  services/               Sign-Speak recognition client and its mock
-  server/                 Proxy logic used by the API route, and its tests
+  services/               What the app calls: Sign-Speak, Supabase, the API routes, purchases
+  server/                 The logic behind the API routes, and its tests
+  auth/                   Sign-in flows, session storage, the profile
   store/gameStore.ts      The one Zustand store: settings + current round
-  opening/                Marley's opening scene, shown over Home when the app starts
-  components/             CategoryRow, Timer, InputModeToggle, AslCapture, EmptyState,
-                          RoundStartInterstitial, Mascot/
-  data/categories.json    Category bank
-  hooks/useCountdown.ts   Wall-clock countdown
+  opening/                Marley's opening and end-of-round scenes
+  components/             Shared parts of screens: CategoryRow, Timer, AslCapture, Mascot/ ...
+  daily/, learn/, multiplayer/   Wording and rules for those screens
+  data/                   Category bank and hint answers
+  hooks/                  Countdown, reduce motion
   theme.ts                Light, dark and high-contrast palettes
-assets/marley/            Marley's art at 660px (bundled)
-art/marley-source/        Full-size originals (not bundled)
-scripts/prepare-mascot.py Resizes the art and regenerates the image manifest
+supabase/migrations/      Database tables and functions
+supabase/functions/       The Daily Letter day-end job
+assets/                   Pictures bundled into the app
+art/                      Full-size originals (not bundled)
+scripts/                  Make the bundled pictures from the originals
+store/                    App Store screenshots
 ```
 
 ### Game logic (`src/game`)
@@ -522,7 +547,10 @@ Pure functions with injected randomness, so everything is unit-tested:
 - `letters.ts` picks the round letter. Q, U, V, X, Y and Z are excluded by default; Settings changes the list.
 - `categories.ts` deals 12 distinct categories from the bank.
 - `answers.ts` normalizes answers (case, whitespace, accents). An answer counts only if it starts with the round letter.
-- `scoring.ts` defines the `Scorer` interface. `basicScorer` gives 1 point per valid answer. A scorer receives every player's answers at once, so multiplayer rules such as duplicate cancellation can be added without changing callers. The tests include a sample duplicate-cancelling scorer.
+- `scoring.ts` scores a solo round: `basicScorer` gives 1 point per valid answer.
+- `daily.ts`, `dailyScoring.ts`, `rarity.ts`, `streak.ts` and `answerLog.ts` are the Daily Letter rules.
+- `multiplayer.ts` and `passAndPlay.ts` are the multiplayer rules: an answer two players share scores nothing.
+- `hints.ts` and `hintPacks.ts` hold the hint rules and what each pack is worth.
 - `timer.ts` holds time formatting, the warning marks (60, 30 and 10 seconds) and timer phases.
 
 ### Sign-Speak services (`src/services`)
@@ -659,7 +687,6 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 
 - **Multiplayer on devices.** Pass and play and turn-based matches are built (see Multiplayer). Turn-based matches still need testing with real players, and push notifications for "your match has begun" and "results are in".
 - **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
-- **Deploy the proxy** (steps above) and set the proxy URL for production builds.
 - **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.
 - **Test realtime against the live Sign-Speak API** on real iOS and Android devices and on web. Tune the confidence threshold and check fingerspelling. Then remove the clip-upload path (the `sign/translations` proxy routes, `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` and the clip code in `AslCapture.tsx`) in its own commit.
 - **Realtime concurrency.** Sign-Speak allows 2 live sessions per account by default. Ask for more before multiplayer.

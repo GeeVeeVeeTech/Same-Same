@@ -2,10 +2,8 @@ import {
   blankMatchAnswers,
   MATCH_MODE_SEATS,
   isMatchMode,
-  isMatchSize,
   matchModeFor,
   matchAnswersFromSheet,
-  matchWinners,
   rankMatch,
   sanitizeMatchAnswers,
   scoreMatch,
@@ -24,13 +22,6 @@ const round: Round = {
 };
 
 const sheet = (playerId: string, answers: Record<string, string>) => ({ playerId, answers: matchAnswersFromSheet(round, answers) });
-
-describe('isMatchSize', () => {
-  it('takes 2, 3 and 4 only', () => {
-    expect([2, 3, 4].every(isMatchSize)).toBe(true);
-    expect([1, 5, 2.5, '2', null, undefined, NaN].some(isMatchSize)).toBe(false);
-  });
-});
 
 describe('match modes', () => {
   it('has two: 1v1 with two seats and group with four', () => {
@@ -145,7 +136,7 @@ describe('scoreMatch', () => {
   });
 });
 
-describe('rankMatch and matchWinners', () => {
+describe('rankMatch', () => {
   it('ranks best first, and equal scores share a rank', () => {
     const ranks = rankMatch([
       { playerId: 'ann', score: 3 },
@@ -159,11 +150,9 @@ describe('rankMatch and matchWinners', () => {
       { playerId: 'ann', score: 3, rank: 3 },
       { playerId: 'dan', score: 1, rank: 4 },
     ]);
-    expect(matchWinners(ranks)).toEqual(['bob', 'cat']);
   });
 
   it('handles no players', () => {
     expect(rankMatch([])).toEqual([]);
-    expect(matchWinners([])).toEqual([]);
   });
 });

@@ -35,5 +35,3 @@ export const supabase: SupabaseClient | null =
         },
       })
     : null;
-
-export const supabaseConfigured = supabase !== null;

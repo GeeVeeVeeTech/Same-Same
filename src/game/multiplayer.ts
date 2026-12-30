@@ -38,10 +38,6 @@ export function matchModeFor(seats: number): MatchMode {
   return seats <= MATCH_MODE_SEATS['1v1'] ? '1v1' : 'group';
 }
 
-export function isMatchSize(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= MATCH_MIN_PLAYERS && value <= MATCH_MAX_PLAYERS;
-}
-
 /** One answer as it is stored and compared. A sheet has one for every category, in the round's order. */
 export interface MatchAnswer {
   categoryId: string;
@@ -160,9 +156,4 @@ export function rankMatch(results: readonly Pick<MatchPlayerResult, 'playerId' |
     if (i === 0 || r.score !== sorted[i - 1].r.score) rank = i + 1;
     return { playerId: r.playerId, score: r.score, rank };
   });
-}
-
-/** The players ranked first. More than one when the top score is shared. */
-export function matchWinners(ranks: readonly MatchRank[]): string[] {
-  return ranks.filter((r) => r.rank === 1).map((r) => r.playerId);
 }

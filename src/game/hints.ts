@@ -9,8 +9,6 @@
  */
 import { checkAnswer, cleanAnswer } from './answers';
 
-/** Hints a new account starts with. The database default; see supabase/migrations. */
-export const STARTER_HINTS = 3;
 /** Hints earned by a scored Daily Letter play. */
 export const HINTS_PER_SCORED_DAILY = 1;
 
