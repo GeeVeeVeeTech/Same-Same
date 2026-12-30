@@ -1,19 +1,39 @@
 import Constants from 'expo-constants';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
-import { Mascot } from '@/components/Mascot';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { CREDITS, TAGLINE } from '@/credits';
+import { MarleyLine } from '@/opening/MarleyLine';
+import { LINES } from '@/opening/lines';
 import { SPACE } from '@/theme';
 
 export default function AboutScreen() {
+  // A new key starts her signing again.
+  const [play, setPlay] = useState(0);
   return (
     <Screen>
       <View style={styles.hero}>
-        <Mascot state="idle" size={160} />
-        <Heading font="logo" style={styles.title}>Same-Same</Heading>
+        <View accessible accessibilityRole="header" accessibilityLabel="Same-Same" style={styles.logo}>
+          <Image source={require('../assets/logo.png')} fadeDuration={0} resizeMode="contain" style={styles.picture} />
+        </View>
         <Body font="banner">{TAGLINE}</Body>
         <Body muted>Version {Constants.expoConfig?.version ?? '1.0.0'}</Body>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Marley signs: ${LINES.thanks.text}`}
+          accessibilityHint="Plays it again"
+          onPress={() => setPlay((n) => n + 1)}
+          style={styles.marley}>
+          {/* Taps go to the button, not to the web view she is drawn in. */}
+          <View pointerEvents="none" style={styles.fill}>
+            <MarleyLine key={play} line="thanks" style={styles.fill} />
+          </View>
+        </Pressable>
+        {/* Screen readers get these words from Marley's label. */}
+        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Body muted style={styles.caption}>{LINES.thanks.text.replace('. ', '.\n')}</Body>
+        </View>
       </View>
 
       <Body>
@@ -49,6 +69,10 @@ export default function AboutScreen() {
 
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.lg },
-  title: { fontSize: 36 },
+  marley: { alignSelf: 'stretch', height: 300 },
+  fill: { flex: 1 },
+  caption: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  logo: { width: '88%', maxWidth: 420, aspectRatio: 1002 / 260 },
+  picture: { width: '100%', height: '100%' },
   section: { gap: SPACE.xs },
 });

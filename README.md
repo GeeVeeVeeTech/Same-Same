@@ -579,7 +579,7 @@ The app icon is the picture `art/app-icon-source.jpg` (2048 px), resized to 1024
 
 The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). So is "Nice try" (`niceTryMotion.js`).
 
-**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). No screen uses `MarleyLine` yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
+**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). About plays `thanks` when it opens, and again on a tap. No screen uses the others yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
 
 The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is used only to recognize the player's own signing.
 
