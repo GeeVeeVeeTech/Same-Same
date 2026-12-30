@@ -407,6 +407,82 @@ The webhook, its secret and the migration are shared with iOS, so only the store
 
 6. **Build.** Make a new Android build and install it from the internal testing track with a license tester account. Purchases by license testers are free.
 
+## Multiplayer
+
+Two ways to play against other people. Both use the same round as a solo game (one letter, 12 categories, 3:00) and the same scoring:
+
+- an accepted answer nobody else gave for that category: **1 point**
+- an accepted answer two or more players gave: **0 points** for each of them
+- a blank answer, or one that does not start with the letter: 0 points
+
+Answers are compared without case, accents, punctuation or extra spaces ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
+
+**Only the rules and the server are built so far. There are no multiplayer screens yet.**
+
+### Pass and play
+
+2 to 4 players on one phone, no account and no server. Each player plays the round in turn; between turns the phone is handed over and nobody's answers are shown until the last player has finished. The whole game is plain data and functions in `src/game/passAndPlay.ts`:
+
+`createPassAndPlay(round, names)` → `beginTurn` → `finishTurn(answers)` → ... → `passAndPlayResults`.
+
+### Turn-based matches
+
+Signed-in players are matched with random opponents. There are two modes, each with its own queue. The player chooses the mode, never the opponent.
+
+| Mode | Seats | Begins |
+| --- | --- | --- |
+| **1v1** | 2 | As soon as a second player joins. |
+| **Group** | 4 | When the fourth player joins, or after 2 minutes with 2 or 3. |
+
+1. **Find.** The player is seated in the oldest waiting match of the mode they picked, or a new one is opened with a fresh letter and categories.
+2. **Wait.** The match waits up to 2 minutes for players. It begins as soon as every seat is taken, or after 2 minutes with whoever has joined. If nobody else joined, it is cancelled and the player is told: "Sorry, no players are available right now. Try again in a few minutes."
+3. **Play.** Once the match has begun, each player plays the round whenever they like. Starting reveals the letter and categories; one round per player.
+4. **Finish.** When every player has played, the server compares the answers and stores each score and rank.
+
+| Deadline | Length | What happens |
+| --- | --- | --- |
+| Time to fill | 2 minutes from when the match was opened | The match stops taking players. With two or more it begins with those; with one it is cancelled. |
+| Time to start | 24 hours from joining | The player forfeits: they score 0 and the match goes on without them. |
+| Time to answer | 15 minutes from starting | The same. This is the 3:00 round plus room for signing, which stops the clock. |
+
+Nothing runs on a schedule: a match is cancelled or finished the next time one of its players asks about it. A player can have 5 matches going at once.
+
+| Route | What |
+| --- | --- |
+| `POST /api/matches/find` `{ mode }` | `mode` is `"1v1"` or `"group"`. Joins the waiting match of that mode, or opens one. |
+| `GET /api/matches/list` | The caller's last 20 matches, newest first. |
+| `GET /api/matches/detail?id=` | One match. Everyone's answers, once it is finished. |
+| `POST /api/matches/start` `{ matchId }` | Reveals the round and starts the caller's clock. Refused with `still_filling` while the match is waiting for players. Calling it again returns the same round and deadline. |
+| `POST /api/matches/submit` `{ matchId, answers }` | Stores the caller's answers. Finishes the match if they were the last to play. |
+
+### Nothing is scored on the phone
+
+All routes need a signed-in caller. The app sends answers only; which answers are accepted, every point and every rank are worked out on the server. Clients have no access to the `matches` and `match_players` tables at all, so:
+
+- the letter and the categories stay hidden until a player starts their round,
+- other players' answers stay hidden until the match is finished,
+- other players are shown by display name and seat; account ids never leave the server.
+
+Seating is one database transaction (`join_match`), so two players cannot take the same seat. `/api/hints/spend` refuses a hint for the letter and categories of a match round the player has started and not submitted.
+
+Code: `src/game/{multiplayer,passAndPlay}.ts` (rules), `src/server/{matches,matchStore,matchRoutes}.ts`, `app/api/matches/`, `src/services/matches.ts` (app side), `supabase/migrations/20261230000100_matches.sql`.
+
+### Setup
+
+Apply the migration and redeploy the server. There are no new environment variables.
+
+```bash
+npx supabase db push
+```
+
+### Known limits
+
+- **The clock is only loosely enforced.** The server refuses answers more than 15 minutes after a round was started, not after 3:00, because signing stops the clock on the phone.
+- **No dictionary**, as in the Daily Letter: a made-up word that starts with the letter scores a point.
+- **Opponents are random.** There are no invites, friends or rematches yet.
+- **Two queues share the players.** Someone waiting for a 1v1 and someone waiting for a group are never matched with each other.
+- **A deleted account leaves its matches.** The player's seat and answers go with the account; a finished match keeps the other players' stored scores.
+
 ## Architecture
 
 ```
@@ -576,7 +652,7 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 
 ## Next steps
 
-- **Multiplayer.** Shared rounds, and a `Scorer` that cancels duplicate answers between players.
+- **Multiplayer screens.** The rules and the server for pass and play and turn-based matches are built (see Multiplayer); the screens are not.
 - **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
 - **Deploy the proxy** (steps above) and set the proxy URL for production builds.
 - **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.

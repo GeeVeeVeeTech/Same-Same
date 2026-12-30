@@ -6,6 +6,8 @@ export * from './dailyScoring';
 export * from './hintPacks';
 export * from './hints';
 export * from './letters';
+export * from './multiplayer';
+export * from './passAndPlay';
 export * from './rng';
 export * from './rarity';
 export * from './round';

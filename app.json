@@ -4,7 +4,7 @@
     "slug": "same-same",
     "description": "A word game for everyone at the table. Roll a letter, get a list of categories, and answer each one before the timer runs out. Type your answers or sign them in ASL.",
     "scheme": "same-same",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "runtimeVersion": {
       "policy": "appVersion"
     },
