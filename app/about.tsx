@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Mascot } from '@/components/Mascot';
 import { Body, Heading, Screen } from '@/components/Screen';
-import { CREDITS } from '@/credits';
+import { CREDITS, TAGLINE } from '@/credits';
 import { SPACE } from '@/theme';
 
 export default function AboutScreen() {
@@ -11,7 +11,8 @@ export default function AboutScreen() {
     <Screen>
       <View style={styles.hero}>
         <Mascot state="idle" size={160} />
-        <Heading style={styles.title}>Same-Same</Heading>
+        <Heading font="logo" style={styles.title}>Same-Same</Heading>
+        <Body font="banner">{TAGLINE}</Body>
         <Body muted>Version {Constants.expoConfig?.version ?? '1.0.0'}</Body>
       </View>
 

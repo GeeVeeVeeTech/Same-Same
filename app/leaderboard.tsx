@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { Chips } from '@/components/Chips';
 import { EmptyState } from '@/components/EmptyState';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
+import { Text } from '@/components/Text';
 import { longDate, rankText } from '@/daily/text';
 import { useDailyLeaderboard } from '@/daily/useDailyLeaderboard';
 import type { LeaderboardDay } from '@/services/daily';

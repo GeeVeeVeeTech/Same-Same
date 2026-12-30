@@ -1,6 +1,6 @@
 # Same-Same
 
-A mobile word game in the style of Scattergories, with ASL input. Roll a letter, get 12 categories, and answer each one before the timer runs out. Type your answers or sign them to the camera. Marley, a fawn Akita, is the mascot.
+A mobile word game with ASL input. Sit. Stay. Sign. Roll a letter, get 12 categories, and answer each one before the timer runs out. Type your answers or sign them to the camera. Marley, a fawn Akita, is the mascot.
 
 ## Credits
 
@@ -429,7 +429,10 @@ src/
   data/categories.json    Category bank
   hooks/useCountdown.ts   Wall-clock countdown
   theme.ts                Light, dark and high-contrast palettes
+  fonts.ts                Which font goes where. Use components/Text, not React Native's Text
 assets/marley/            Marley's art at 660px (bundled)
+assets/buttons/           The bone behind wide buttons, in three pieces. Made by scripts/make-bone.py
+assets/fonts/             Fredoka, Baloo 2, Nunito and Lexend, Latin letters only, with their licenses
 art/marley-source/        Full-size originals (not bundled)
 scripts/prepare-mascot.py Resizes the art and regenerates the image manifest
 ```
@@ -529,7 +532,7 @@ The rules that pick a state are pure functions in `mascotState.ts` (`mascotForPl
 Where Marley appears:
 
 - **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Play button, then holds her arms open, palms up. Play uncovers Home. See below.
-- **Home:** large, idle, animated, above the Play button. Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
+- **Home:** looking over the Play bone with her paws on it, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
 - **Play:** 56 dp, docked beside the timer.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
@@ -543,7 +546,7 @@ Every screen except the opening and Home has a back button in its header. Accoun
 
 #### The background
 
-Marley's hill is behind every screen (`src/components/HillBackground.tsx`). It is a still picture, not the live drawing the opening uses. The theme's background colour is laid over it (`HILL_WASH` in `src/theme.ts`) so text keeps 4.5:1 contrast on every part of it. High contrast leaves the hill out. Muted text that is not on a card uses `textOnHill`, which is stronger than `textMuted`.
+Marley's hill is behind every screen (`src/components/HillBackground.tsx`). It is a still picture, not the live drawing the opening uses. The theme's background colour is laid over it (`HILL_WASH` in `src/theme.ts`) so text keeps 4.5:1 contrast on every part of it. High contrast leaves the hill out. Muted text that is not on a card uses `textOnHill`.
 
 The pictures are in `assets/hill/`: `hill.jpg` for phones and tablets, `hill-wide.jpg` for web. After changing `src/opening/hill.js`, make them again (needs Chrome or Edge):
 
@@ -561,17 +564,17 @@ python3 scripts/prepare-mascot.py
 
 #### The opening (`src/opening`)
 
-`art/marley-opening.mp4` is a recording of the opening (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its Play button works.
+`art/marley-opening.mp4` is a recording of an earlier version of the opening, with Marley's old design (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its Play button works.
 
 `Opening.tsx` covers the app from the root layout until Play is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
 
-`OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures and `signs.js` holds her hand movements. With reduce motion on, the walk is left out.
+`OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures, `bone.js` the bone behind the Play button (the same picture as `assets/buttons`), `fonts.js` the letters the scenes need, and `signs.js` her hand movements. A scene runs in its own web page on phones, so it cannot use the app's fonts or image files; that is why these are stored as data. With reduce motion on, the walk is left out.
 
 **Over-the-air updates:** publish with `--platform ios` and `--platform android`, not `--platform all`. With `web.output` set to `server`, an export that includes web puts this component's script in `dist/client/`, where the phone update does not find it.
 
-**The signing of "Ready to play?" is a draft.** It was posed by hand and has not been checked by a fluent signer. Have it checked, or replace `ready` in `signs.js` with recorded motion, before release.
+"Ready to play?" and the open arms after it are recorded from a video of someone signing them (`readyMotion.js`). Her "Hello" is posed by hand in `signs.js`.
 
-The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). **The signing of "Nice try" is a draft too** and needs the same check.
+The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). So is "Nice try" (`niceTryMotion.js`).
 
 **Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). No screen uses `MarleyLine` yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
 
@@ -585,6 +588,7 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 - State is never shown by colour alone. Valid, invalid and selected states also carry a symbol or text.
 - Touch targets are at least 52 dp. Text scales with the system font size.
 - Controls have screen reader labels, roles and states. Timer warnings are also announced to screen readers.
+- Easy-read font, in Settings, shows all text but the logo in Lexend.
 - High contrast follows the system setting (Increase Contrast on iOS, high-contrast text on Android) and can be forced on in Settings. Light and dark themes follow the system unless Light mode or Dark mode is chosen in Settings, Appearance.
 
 ## Next steps

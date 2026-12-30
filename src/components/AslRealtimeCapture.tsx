@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DIDNT_CATCH_THAT, cleanSignedAnswer, judgeSignedAnswer, rejectedReadDetail } from '@/game';
@@ -21,11 +21,12 @@ import { openCamera, rtc, stopCamera } from '@/services/webrtc';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 import type { AslCaptureProps } from './AslCapture';
-import { Button } from './Button';
+import { BoneStack, Button } from './Button';
 import { EmptyState } from './EmptyState';
 import { HillBackground } from './HillBackground';
 import { Mascot, mascotForPlay, mascotForRecognition } from './Mascot';
 import { RealtimePreview } from './RealtimePreview';
+import { Text } from './Text';
 import { Timer } from './Timer';
 
 type Phase =
@@ -255,6 +256,11 @@ export function AslRealtimeBody({
                   ? phase.note
                   : '';
 
+  // These show Marley and a message with their own buttons, so Cancel joins that stack.
+  const messageShown = phase.name === 'error' || phase.name === 'camera-off';
+  // Closing the view hangs up (the effect cleanup above) and returns to the round.
+  const close = <Button label="Cancel" variant="secondary" onPress={onClose} />;
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <HillBackground />
@@ -302,7 +308,7 @@ export function AslRealtimeBody({
               <Text style={[styles.transcript, { color: colors.text }]}>
                 {transcript.finalText}
                 {transcript.finalText && transcript.interimText ? ' ' : ''}
-                <Text style={{ color: colors.textMuted }}>{transcript.interimText}</Text>
+                <Text style={{ color: colors.textMuted, fontWeight: '700' }}>{transcript.interimText}</Text>
                 {transcript.text ? '' : '…'}
               </Text>
             </View>
@@ -313,38 +319,17 @@ export function AslRealtimeBody({
           </View>
         ) : null}
 
-        {signing ? (
-          <Button
-            label="Submit"
-            disabled={!transcript.text}
-            onPress={() => {
-              haptic('tap');
-              session.current?.finish();
-            }}
-            hint={`Submits your answer now. It is also submitted when you stop signing, or after ${MAX_SIGNING_SECONDS} seconds.`}
-          />
-        ) : null}
-        {attempt || phase.name === 'idle' ? (
-          <Button
-            label={unclear ? 'Try again' : 'Redo'}
-            variant={unclear ? 'primary' : 'secondary'}
-            onPress={redo}
-            hint="Clears what was recognized and starts again"
-          />
-        ) : null}
-
         {phase.name === 'camera-off' ? (
-          <>
-            <EmptyState
-              title="Camera is off"
-              message="Same-Same needs the camera to see you sign. Video is sent to Sign-Speak for recognition and is not saved by the app. Allow the camera and try again, or type this answer instead."
-              actionLabel="Try again"
-              onAction={redo}
-              secondaryLabel="Type instead"
-              onSecondary={() => onUseKeyboard('Camera access is off, so this answer switched to typing.')}
-            />
+          <EmptyState
+            title="Camera is off"
+            message="Same-Same needs the camera to see you sign. Video is sent to Sign-Speak for recognition and is not saved by the app. Allow the camera and try again, or type this answer instead."
+            actionLabel="Try again"
+            onAction={redo}
+            secondaryLabel="Type instead"
+            onSecondary={() => onUseKeyboard('Camera access is off, so this answer switched to typing.')}>
             {Platform.OS !== 'web' ? <Button label="Open Settings" variant="secondary" onPress={() => Linking.openSettings()} /> : null}
-          </>
+            {close}
+          </EmptyState>
         ) : null}
 
         {phase.name === 'error' ? (
@@ -354,15 +339,36 @@ export function AslRealtimeBody({
             actionLabel="Try again"
             onAction={redo}
             secondaryLabel="Type this answer instead"
-            onSecondary={() => onUseKeyboard(`${phase.message} Switched to typing.`)}
-          />
+            onSecondary={() => onUseKeyboard(`${phase.message} Switched to typing.`)}>
+            {close}
+          </EmptyState>
         ) : null}
 
-        {phase.name !== 'error' && phase.name !== 'camera-off' ? (
-          <Button label="Type instead" variant="secondary" onPress={() => onUseKeyboard()} />
-        ) : null}
-        {/* Closing the view hangs up (the effect cleanup above) and returns to the round. */}
-        <Button label="Cancel" variant="secondary" onPress={onClose} />
+        <BoneStack>
+          {signing ? (
+            <Button
+              label="Submit"
+              disabled={!transcript.text}
+              onPress={() => {
+                haptic('tap');
+                session.current?.finish();
+              }}
+              hint={`Submits your answer now. It is also submitted when you stop signing, or after ${MAX_SIGNING_SECONDS} seconds.`}
+            />
+          ) : null}
+          {attempt || phase.name === 'idle' ? (
+            <Button
+              label={unclear ? 'Try again' : 'Redo'}
+              variant={unclear ? 'primary' : 'secondary'}
+              onPress={redo}
+              hint="Clears what was recognized and starts again"
+            />
+          ) : null}
+          {!messageShown ? (
+            <Button label="Type instead" variant="secondary" onPress={() => onUseKeyboard()} />
+          ) : null}
+          {messageShown ? null : close}
+        </BoneStack>
       </ScrollView>
     </SafeAreaView>
   );

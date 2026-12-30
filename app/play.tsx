@@ -1,11 +1,11 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
 import { useForfeitRound } from '@/components/HeaderBack';
 import { HillBackground } from '@/components/HillBackground';
@@ -17,6 +17,7 @@ import {
   timerPhrase,
   type MascotReaction,
 } from '@/components/Mascot';
+import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
 import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
@@ -208,7 +209,7 @@ export default function PlayScreen() {
               accessible
               accessibilityLabel={`Round letter ${round.letter}`}
               style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.letter, { color: colors.onPrimary }]}>{round.letter}</Text>
+              <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{round.letter}</Text>
             </View>
             {/* Marley is docked beside the timer, never over the answers. */}
             <View style={styles.dock}>
@@ -233,7 +234,7 @@ export default function PlayScreen() {
                 styles.warning,
                 { backgroundColor: critical ? colors.danger : colors.warning, borderColor: critical ? colors.onDanger : colors.onWarning },
               ]}>
-              <Text style={[styles.warningText, { color: critical ? colors.onDanger : colors.onWarning }]}>
+              <Text font="banner" style={[styles.warningText, { color: critical ? colors.onDanger : colors.onWarning }]}>
                 ⚠ {timerPhrase(warning)}!
               </Text>
             </View>
@@ -260,12 +261,14 @@ export default function PlayScreen() {
               hintDisabled={!canHint}
             />
           ))}
-          <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />
-          <Button
-            label="Quit round"
-            variant="secondary"
-            onPress={forfeitRound}
-          />
+          <BoneStack>
+            <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />
+            <Button
+              label="Quit round"
+              variant="secondary"
+              onPress={forfeitRound}
+            />
+          </BoneStack>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -314,6 +317,6 @@ const styles = StyleSheet.create({
   streakText: { fontSize: 17, fontWeight: '800' },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
-  letter: { fontSize: 48, fontWeight: '900' },
+  letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { padding: SPACE.md, gap: SPACE.md, width: '100%', maxWidth: 640, alignSelf: 'center' },
 });

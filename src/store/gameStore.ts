@@ -36,6 +36,8 @@ export interface Settings extends RoundConfig {
   appearance: Appearance;
   /** Force the high-contrast palette. The system setting is honoured either way. */
   highContrast: boolean;
+  /** Show text in Lexend, a font made to be easier to read. */
+  easyReadFont: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hapticsEnabled: true,
   appearance: 'system',
   highContrast: false,
+  easyReadFont: false,
 };
 
 export type RoundStatus = 'idle' | 'setup' | 'playing' | 'finished';

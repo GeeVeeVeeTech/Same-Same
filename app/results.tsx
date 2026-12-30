@@ -1,13 +1,14 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { Mascot, mascotForScore } from '@/components/Mascot';
 import { DailyAnswerList } from '@/components/DailyAnswerList';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
+import { Text } from '@/components/Text';
 import { rankText } from '@/daily/text';
 import { answerSource, liveStreak } from '@/game';
 import { dailyAnswersFrom, submitDaily } from '@/services/daily';
@@ -74,7 +75,7 @@ export default function ResultsScreen() {
           accessible
           accessibilityRole="alert"
           style={[styles.banner, { backgroundColor: timeUp ? colors.danger : colors.primary }]}>
-          <Text style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
+          <Text font="banner" style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
             {timeUp ? "⏱ Time's up!" : 'Daily Letter finished'}
           </Text>
         </View>
@@ -128,8 +129,10 @@ export default function ResultsScreen() {
           </View>
         )}
 
-        {outcome || settled ? <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} /> : null}
-        <Button label="Home" variant="secondary" onPress={goHome} />
+        <BoneStack>
+          {outcome || settled ? <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} /> : null}
+          <Button label="Home" variant="secondary" onPress={goHome} />
+        </BoneStack>
       </Screen>
     );
   }
@@ -141,7 +144,7 @@ export default function ResultsScreen() {
         accessible
         accessibilityRole="alert"
         style={[styles.banner, { backgroundColor: timeUp ? colors.danger : colors.primary }]}>
-        <Text style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
+        <Text font="banner" style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
           {timeUp ? "⏱ Time's up!" : 'Round finished'}
         </Text>
       </View>
@@ -195,18 +198,22 @@ export default function ResultsScreen() {
               : 'This Daily Letter round was unscored, so it is not on the leaderboard. Above is one point for each answer that starts with the letter.'}
           </Body>
           {auth.status === 'signed-out' ? <SignInPrompt feature="A leaderboard score" /> : null}
-          {auth.status === 'signed-in' ? <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} /> : null}
         </>
-      ) : (
-        <Button
-          label="Play again"
-          onPress={() => {
-            prepareRound();
-            router.replace('/setup');
-          }}
-        />
-      )}
-      <Button label="Home" variant="secondary" onPress={goHome} />
+      ) : null}
+      <BoneStack>
+        {!daily ? (
+          <Button
+            label="Play again"
+            onPress={() => {
+              prepareRound();
+              router.replace('/setup');
+            }}
+          />
+        ) : auth.status === 'signed-in' ? (
+          <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} />
+        ) : null}
+        <Button label="Home" variant="secondary" onPress={goHome} />
+      </BoneStack>
     </Screen>
   );
 }

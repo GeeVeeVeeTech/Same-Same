@@ -5,11 +5,21 @@ import { showsDark } from '@/appearance';
 import { useGameStore } from '@/store/gameStore';
 
 export interface Palette {
+  /** The screen, and the box an answer is typed in. */
   background: string;
+  /** Cards, such as a category in play. */
   surface: string;
+  /** The header, the timer box and the Learn to play caption. */
+  panel: string;
+  /** Secondary buttons and options that are not selected. */
+  secondary: string;
+  /** Border, cursor and selection of the text box in use. Null: no change on focus. */
+  focus: string | null;
+  /** Buttons that cannot be pressed. Null: the button is faded instead. */
+  disabled: { background: string; text: string; border: string } | null;
   text: string;
   textMuted: string;
-  /** Muted text that sits straight on the hill, not on a card: stronger than textMuted. */
+  /** Muted text that sits straight on the hill, not on a card. */
   textOnHill: string;
   border: string;
   primary: string;
@@ -24,21 +34,28 @@ export interface Palette {
 
 // Text/background pairs below meet WCAG AA (4.5:1); the high-contrast sets meet AAA (7:1).
 const light: Palette = {
+  panel: '#FFFFFF', secondary: '#FFFFFF', focus: null, disabled: null,
   background: '#F6F7FB', surface: '#FFFFFF', text: '#14161F', textMuted: '#4A5063', textOnHill: '#2A2E3B', border: '#8A90A3',
   primary: '#3B2FC9', onPrimary: '#FFFFFF', success: '#0B6B3A', onSuccess: '#FFFFFF',
   warning: '#FFC53D', onWarning: '#1F1600', danger: '#B3261E', onDanger: '#FFFFFF',
 };
 const dark: Palette = {
-  background: '#101218', surface: '#1B1E28', text: '#F2F3F7', textMuted: '#B4B9C9', textOnHill: '#D5D9E4', border: '#6F768C',
-  primary: '#A9A2FF', onPrimary: '#12104A', success: '#6FDC9F', onSuccess: '#00210F',
+  background: '#0D1022', surface: '#171C36', panel: '#12162B', secondary: '#1D2340',
+  text: '#FFFFFF', textMuted: '#AEB6D6', textOnHill: '#AEB6D6', border: '#7A83A6',
+  // Gold. Never put white on it.
+  primary: '#F7C95C', onPrimary: '#12162B', focus: '#F7C95C',
+  disabled: { background: '#171C36', text: '#8F98BD', border: '#4A5278' },
+  success: '#6FDC9F', onSuccess: '#00210F',
   warning: '#FFC53D', onWarning: '#1F1600', danger: '#FF8A80', onDanger: '#3B0A06',
 };
 const lightHigh: Palette = {
+  panel: '#FFFFFF', secondary: '#FFFFFF', focus: null, disabled: null,
   background: '#FFFFFF', surface: '#FFFFFF', text: '#000000', textMuted: '#1A1A1A', textOnHill: '#1A1A1A', border: '#000000',
   primary: '#1B0F8F', onPrimary: '#FFFFFF', success: '#004D25', onSuccess: '#FFFFFF',
   warning: '#FFD60A', onWarning: '#000000', danger: '#8A0000', onDanger: '#FFFFFF',
 };
 const darkHigh: Palette = {
+  panel: '#000000', secondary: '#000000', focus: null, disabled: null,
   background: '#000000', surface: '#000000', text: '#FFFFFF', textMuted: '#EDEDED', textOnHill: '#EDEDED', border: '#FFFFFF',
   primary: '#C9C4FF', onPrimary: '#000000', success: '#8DF5B8', onSuccess: '#000000',
   warning: '#FFD60A', onWarning: '#000000', danger: '#FFB3AB', onDanger: '#000000',
@@ -48,7 +65,7 @@ const darkHigh: Palette = {
  * How much of the background colour is laid over the hill (HillBackground). Text and
  * textOnHill keep 4.5:1, and large primary text 3:1, on every part of the picture; less wash would break that.
  */
-export const HILL_WASH = { light: 0.57, dark: 0.7 };
+export const HILL_WASH = { light: 0.57, dark: 0.77 };
 
 /** Minimum touch target, in dp. Above the 44pt (iOS) and 48dp (Android) guidelines. */
 export const TOUCH = 52;

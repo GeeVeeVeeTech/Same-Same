@@ -5,6 +5,7 @@ import Animated, { FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/haptics';
+import { useGameStore } from '@/store/gameStore';
 
 import OpeningScene from './OpeningScene';
 
@@ -29,6 +30,7 @@ class Fallback extends Component<{ onError: () => void; children: ReactNode }, {
 export function Opening({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const easyRead = useGameStore((s) => s.settings.easyReadFont);
   const [open, setOpen] = useState(pathname === '/');
   // The scene needs a browser or a web view, so on web it is left out of the server's HTML.
   const [mounted, setMounted] = useState(false);
@@ -60,6 +62,7 @@ export function Opening({ children }: { children: ReactNode }) {
                 top={insets.top}
                 bottom={insets.bottom}
                 onPlay={onPlay}
+                easyRead={easyRead}
                 dom={{ scrollEnabled: false, contentInsetAdjustmentBehavior: 'never', style: styles.fill }}
               />
             </Fallback>

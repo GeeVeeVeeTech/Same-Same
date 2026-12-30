@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
+import { Text } from '@/components/Text';
 import { HINTS_PER_SCORED_DAILY } from '@/game';
 import { haptic } from '@/haptics';
 import { buyHintOffer, loadFailureReason, loadHintOffers, paymentNote, purchasesAvailable, type HintOffer } from '@/services/purchases';
@@ -126,7 +127,7 @@ export default function HintsScreen() {
               <Button label="Try again" variant="secondary" onPress={() => setAttempt((n) => n + 1)} />
             </>
           ) : (
-            <View style={styles.list}>
+            <BoneStack>
               {offers.offers.map((offer) => (
                 <Button
                   key={offer.productId}
@@ -136,7 +137,7 @@ export default function HintsScreen() {
                   onPress={() => void buy(offer)}
                 />
               ))}
-            </View>
+            </BoneStack>
           )}
 
           {waiting ? (
@@ -166,7 +167,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: RADIUS, padding: SPACE.lg, alignItems: 'center' },
   balance: { fontSize: 56, fontWeight: '900' },
   balanceLabel: { fontSize: 18, fontWeight: '700' },
-  list: { gap: SPACE.md },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   message: { fontSize: 18, fontWeight: '700' },
 });

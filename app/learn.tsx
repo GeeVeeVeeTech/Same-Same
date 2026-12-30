@@ -1,13 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AslCapture } from '@/components/AslCapture';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
 import { HillBackground } from '@/components/HillBackground';
 import { Mascot, mascotForPlay } from '@/components/Mascot';
+import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
 import { DIDNT_CATCH_THAT } from '@/game';
 import { haptic } from '@/haptics';
@@ -177,7 +178,7 @@ export default function LearnScreen() {
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
           <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
             <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
+              <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
             </View>
           </Spot>
           <Spot lit={target === 'timer'} dim={coaching && target !== 'timer'} style={styles.dock}>
@@ -221,7 +222,7 @@ export default function LearnScreen() {
       </ScrollView>
 
       {/* The caption card: what the lit part is, and the way forward. */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: stroke }]}>
+      <View style={[styles.card, { backgroundColor: colors.panel, borderTopColor: colors.border, borderTopWidth: stroke }]}>
         <Text style={[styles.progress, { color: colors.textMuted }]}>
           Step {stepNumber(step)} of {WALK_STEP_COUNT}
         </Text>
@@ -241,31 +242,36 @@ export default function LearnScreen() {
           />
         ) : null}
 
-        {step.kind === 'done' ? (
-          <Button label={isReplay ? 'Done' : 'Start playing'} onPress={finish} />
-        ) : step.kind === 'sign' && canSign(walk) ? (
-          <Button label="Continue without signing" variant="secondary" onPress={next} />
-        ) : canRetry(walk) ? (
-          <>
-            <Button label="Try again" onPress={() => dispatch({ type: 'retry' })} />
-            <Button label="Continue" variant="secondary" onPress={next} />
-          </>
-        ) : (
-          <Button label="Next" onPress={next} />
-        )}
-        <View style={styles.row}>
-          {stepNumber(step) > 1 ? (
-            <Button label="Back" variant="secondary" style={styles.half} onPress={() => dispatch({ type: 'back' })} />
-          ) : null}
-          {step.kind !== 'done' ? (
-            <Button
-              label={isReplay ? 'Close' : 'Skip'}
-              variant="secondary"
-              style={styles.half}
-              onPress={skip}
-              hint={isReplay ? 'Closes Learn to play' : 'Skips Learn to play. You can open it later from Settings.'}
-            />
-          ) : null}
+        <View style={stepNumber(step) > 1 && styles.actions}>
+          {step.kind === 'done' ? (
+            <Button label={isReplay ? 'Done' : 'Start playing'} onPress={finish} />
+          ) : step.kind === 'sign' && canSign(walk) ? (
+            <Button label="Continue without signing" variant="secondary" onPress={next} />
+          ) : canRetry(walk) ? (
+            <>
+              <BoneStack>
+                <Button label="Try again" onPress={() => dispatch({ type: 'retry' })} />
+                <Button label="Continue" variant="secondary" onPress={next} />
+              </BoneStack>
+            </>
+          ) : (
+            <Button label="Next" onPress={next} />
+          )}
+          <View style={styles.row}>
+            {stepNumber(step) > 1 ? (
+              <Button small label="Back" variant="secondary" style={styles.half} onPress={() => dispatch({ type: 'back' })} />
+            ) : null}
+            {step.kind !== 'done' ? (
+              <Button
+                small={stepNumber(step) > 1}
+                label={isReplay ? 'Close' : 'Skip'}
+                variant="secondary"
+                style={styles.half}
+                onPress={skip}
+                hint={isReplay ? 'Closes Learn to play' : 'Skips Learn to play. You can open it later from Settings.'}
+              />
+            ) : null}
+          </View>
         </View>
       </View>
 
@@ -300,7 +306,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACE.md },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
-  letter: { fontSize: 48, fontWeight: '900' },
+  letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { margin: SPACE.sm, gap: SPACE.md },
   submit: { marginHorizontal: SPACE.sm },
   // The ring is always there (transparent) so lighting a part does not shift the layout.
@@ -313,6 +319,8 @@ const styles = StyleSheet.create({
   caption: { fontSize: 18, lineHeight: 25 },
   extra: { fontWeight: '700' },
   picture: { width: '100%', height: 110 },
+  // On the first step Next and Skip are both bones, so they stack. After that Skip is half of a row of small buttons.
+  actions: { gap: SPACE.sm },
   row: { flexDirection: 'row', gap: SPACE.sm },
   half: { flex: 1 },
 });

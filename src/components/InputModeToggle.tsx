@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { InputMode } from '@/game';
 import { RADIUS, TOUCH, useTheme } from '@/theme';
+
+import { Text } from './Text';
 
 interface InputModeToggleProps {
   value: InputMode;
@@ -28,7 +30,7 @@ export function InputModeToggle({ value, onChange, context }: InputModeTogglePro
             accessibilityState={{ selected, checked: selected }}
             accessibilityLabel={context ? `${spoken}, ${context}` : spoken}
             onPress={() => onChange(mode)}
-            style={[styles.option, { backgroundColor: selected ? colors.primary : colors.surface }]}>
+            style={[styles.option, { backgroundColor: selected ? colors.primary : colors.secondary }]}>
             <Text style={[styles.label, { color: selected ? colors.onPrimary : colors.text }]}>
               {selected ? `● ${label}` : label}
             </Text>

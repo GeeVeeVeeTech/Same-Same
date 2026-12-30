@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import type { Appearance } from '@/appearance';
 import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { Body, Heading, Screen } from '@/components/Screen';
+import { Text } from '@/components/Text';
 import { ALPHABET, TIMER_OPTIONS_SECONDS, availableLetters, formatTime, spokenTime, type InputMode } from '@/game';
 import { signSpeakMode, type SignSpeakMode } from '@/services';
 import { useGameStore, type Settings } from '@/store/gameStore';
@@ -66,6 +67,7 @@ export default function SettingsScreen() {
         </Body>
         <Chips
           role="checkbox"
+          tiles
           options={ALPHABET.map((l) => ({ value: l, label: l, spoken: `Letter ${l}` }))}
           isSelected={(l) => inPlay.includes(l)}
           onPress={toggleLetter}
@@ -104,6 +106,7 @@ export default function SettingsScreen() {
         <Heading>Feedback</Heading>
         <Toggle field="hapticsEnabled" label="Vibration" detail="Backs up timer warnings and round end. Everything is also shown on screen." />
         <Toggle field="highContrast" label="High contrast" detail="Stronger colours and thicker outlines. Your system setting is always respected." />
+        <Toggle field="easyReadFont" label="Easy-read font" detail="Shows text in Lexend, a font made to be easier to read." />
       </View>
 
       <View style={styles.section}>

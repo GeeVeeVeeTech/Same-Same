@@ -1,7 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { formatTime, spokenTime, timerPhase } from '@/game';
 import { RADIUS, SPACE, useTheme } from '@/theme';
+
+import { Text } from './Text';
 
 interface TimerProps {
   remainingSeconds: number;
@@ -18,7 +20,7 @@ export function Timer({ remainingSeconds, compact, paused }: TimerProps) {
   const { colors, stroke } = useTheme();
   const phase = timerPhase(remainingSeconds);
   const bg =
-    phase === 'critical' || phase === 'done' ? colors.danger : phase === 'warning' ? colors.warning : colors.surface;
+    phase === 'critical' || phase === 'done' ? colors.danger : phase === 'warning' ? colors.warning : colors.panel;
   const fg =
     phase === 'critical' || phase === 'done' ? colors.onDanger : phase === 'warning' ? colors.onWarning : colors.text;
   const label = paused

@@ -1,11 +1,12 @@
-import { memo } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { checkAnswer, type AnswerStatus, type Category, type InputMode } from '@/game';
 import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
 
 import { Button } from './Button';
 import { InputModeToggle } from './InputModeToggle';
+import { Text, TextInput } from './Text';
 
 interface CategoryRowProps {
   index: number;
@@ -37,6 +38,8 @@ function CategoryRowInner({
   onChangeAnswer, onChangeMode, onRequestSign, onCommit, onRequestHint, hintLabel, hintBusy, hintDisabled, highlight,
 }: CategoryRowProps) {
   const { colors, stroke } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const focus = focused ? colors.focus : null;
   const status = checkAnswer(answer, letter);
   const statusText =
     status === 'valid' ? `✓ Starts with ${letter}` : status === 'wrong-letter' ? `✗ Must start with ${letter}` : '';
@@ -62,7 +65,12 @@ function CategoryRowInner({
         <TextInput
           value={answer}
           onChangeText={(text) => onChangeAnswer(category.id, text)}
-          onBlur={() => onCommit?.(category.id, checkAnswer(answer, letter))}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            onCommit?.(category.id, checkAnswer(answer, letter));
+          }}
+          selectionColor={colors.focus ?? undefined}
           placeholder={`${letter}…`}
           placeholderTextColor={colors.textMuted}
           autoCapitalize="words"
@@ -70,7 +78,11 @@ function CategoryRowInner({
           returnKeyType="done"
           maxLength={60}
           accessibilityLabel={`Answer for ${category.text}, starting with ${letter}`}
-          style={[styles.input, { color: colors.text, borderColor: colors.border, borderWidth: stroke, backgroundColor: colors.background }]}
+          style={[
+            styles.input,
+            { color: colors.text, borderColor: focus ?? colors.border, borderWidth: stroke, backgroundColor: colors.background },
+            focus ? { outlineColor: focus } : null,
+          ]}
         />
       ) : (
         <View style={styles.signRow}>
@@ -79,6 +91,7 @@ function CategoryRowInner({
           </Text>
           <View style={highlight === 'sign' ? ring : null}>
             <Button
+              small
               label={answer ? 'Sign again' : 'Sign answer'}
               hint={`Opens the camera to sign your answer for ${category.text}`}
               onPress={() => onRequestSign(category.id)}

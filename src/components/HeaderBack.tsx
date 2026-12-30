@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { confirm } from '@/confirm';
 import { useGameStore } from '@/store/gameStore';
 import { SPACE, TOUCH, useTheme } from '@/theme';
+
+import { Text } from './Text';
 
 /** Clears the round and goes to the main menu. */
 function useLeaveRound(): () => void {

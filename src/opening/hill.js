@@ -2,7 +2,7 @@
    Hill.track(p, end) says where Marley's feet are and how big she is, p from 0 (hilltop) to 1 (close to us).
    end is her size when she arrives, base how far down the screen her feet are then. */
 export const Hill=(()=>{
-const TOP=.235;
+const TOP=.235,mix=(a,b,k)=>a+(b-a)*k;
 const track=(p,end,base=858)=>{const s=1/((1-p)/TOP+p/end),k=(s-TOP)/(end-TOP);
  return{s,x:Math.sin(Math.min(1,p*1.12)*Math.PI)*34*(1-p*.5)+Math.sin(p*Math.PI*2)*14,y:424+(base-424)*Math.pow(k,.62)}};
 let seed=7;const R=()=>{seed=seed*16807%2147483647;return seed/2147483647},r=(a,b)=>a+(b-a)*R(),pick=a=>a[R()*a.length|0];
@@ -48,7 +48,8 @@ function paint(c,W){
  for(let i=0;i<260;i++){const x=r(-700,700),y=r(440,900),k=(y-380)/520;c.fillStyle=pick(['rgba(84,56,42,.28)','rgba(189,146,98,.24)','rgba(66,44,36,.2)','rgba(214,172,116,.2)']);c.beginPath();c.ellipse(x,y,r(20,90)*k+6,r(3,11)*k+1.5,r(-.15,.15)+Math.sign(x)*.25*(1-k),0,7);c.fill()}
  c.strokeStyle='rgba(250,214,150,.55)';c.lineWidth=5;c.beginPath();for(let x=X0;x<=X1;x+=3)c.lineTo(x,ridge(x)+3);c.stroke();
  /* the trodden path she comes down */
- const side=(p,k)=>{const t=track(p,.95);return[t.x+k*(74+118*t.s),t.y+4]},edge=(k)=>{for(let i=0;i<=60;i++)c.lineTo(...side(k<0?i/60:1-i/60,k))};
+ /* its width follows the distance, as she does: narrow at the top of the hill, wide in front of us */
+ const side=(p,k)=>{const t=track(p,.95),near=(t.y-424)/434;return[t.x+k*(mix(196*t.s,46+140*near,.5)),t.y+4]},edge=(k)=>{for(let i=0;i<=60;i++)c.lineTo(...side(k<0?i/60:1-i/60,k))};
  c.fillStyle=grad(424,900,'#b08c66','#bd9a73','#c9a881');c.beginPath();edge(-1);c.lineTo(-260,920);c.lineTo(260,920);edge(1);c.closePath();c.fill();
  for(let i=0;i<420;i++){const p=Math.pow(R(),.8),[x,y]=side(p*1.06,r(-.95,.95)),s=track(Math.min(1,p),.95).s;c.fillStyle=pick(['#a58260','#d9bd95','#8f6f54','#e6d0ab','#9b8f88']);c.beginPath();c.ellipse(x,y,r(2,8)*s+1,r(1.4,4)*s+.7,0,0,7);c.fill()}
  c.restore();
@@ -61,7 +62,7 @@ function paint(c,W){
  /* dry grass on the slopes */
  const T=[];for(let i=0;i<46;i++){const x=pick([-1,1])*r(125,640);T.push([x,ridge(x)+r(4,240)])}
  T.sort((a,b)=>a[1]-b[1]).forEach(([x,y])=>y<800&&tuft(x,y,(y-330)*r(.13,.3),(y-330)*.2,16,pick([GOLD,GOLD,['#8a6a3c','#b58a4c','#d6ad66'],['#6f7a44','#8d9350','#b4ab62']])));
- for(let i=0;i<=17;i++){const p=.03+i/17*.93,s=track(p,.95).s;for(const k of[-1,1]){if(R()<.1)continue;const[x,y]=side(p,k*r(1,1.1));stone(x,y,r(20,29)*(s*.8+.12))}}
+ for(let i=0;i<=17;i++){const p=.03+i/17*.93,s=track(p,.95).s;for(const k of[-1,1]){if(R()<.1)continue;const[x,y]=side(p,k*r(1,1.1));stone(x,y,r(20,29)*(s*.92+.03))}}
  for(let i=0;i<34;i++){const x=pick([-1,1])*r(230,1300);tuft(x,r(790,880),r(60,130),r(40,80),20)}
 }
 /* Tall grass at the bottom corners, in front of her. It sways. */
