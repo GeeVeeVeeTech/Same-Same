@@ -557,11 +557,13 @@ node scripts/make-hill.mjs
 
 #### Art pipeline
 
-Every picture of Marley is drawn by the same code as the opening (`src/opening/marley.js`), so she looks the same everywhere, including the app icon, splash and favicon. The originals live in `art/marley-source/` (1536 px, transparent). `scripts/prepare-mascot.py` writes 660 px copies, reduced to 256 colours so the app stays small to download, with metadata stripped to `assets/marley/`, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3, Pillow and imagequant):
+Every picture of Marley is drawn by the same code as the opening (`src/opening/marley.js`), so she looks the same everywhere, including the splash and favicon. The originals live in `art/marley-source/` (1536 px, transparent). `scripts/prepare-mascot.py` writes 660 px copies, reduced to 256 colours so the app stays small to download, with metadata stripped to `assets/marley/`, and regenerates `src/components/Mascot/mascotImages.ts`. If a state has no image, the generated manifest points that state at the `marley.png` portrait instead. Run it after changing the art (it needs Python 3, Pillow and imagequant):
 
 ```bash
 python3 scripts/prepare-mascot.py
 ```
+
+The app icon is the picture `art/app-icon-source.jpg` (2048 px), resized to 1024 px for iOS (`assets/app-icon.png`). Android crops icons to a circle or other shape, so `assets/android-icon-foreground.png` has the logo and Marley smaller and closer to the middle, on the same teal as `backgroundColor` in `app.json`.
 
 #### The opening (`src/opening`)
 

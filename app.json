@@ -63,9 +63,8 @@
       "package": "com.t3hg33k.samesame",
       "versionCode": 7,
       "adaptiveIcon": {
-        "backgroundColor": "#00AB93",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png"
+        "backgroundColor": "#00A891",
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
