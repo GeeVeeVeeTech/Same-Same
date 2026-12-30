@@ -1,7 +1,7 @@
 import type { Category } from '@/game';
 
 /**
- * The words of Learn to play: a guided walkthrough over a demo of the real
+ * The words of How to play: a guided walkthrough over a demo of the real
  * play screen (app/learn.tsx). The order of steps and the rules for the one
  * signed attempt are in walkthrough.ts.
  */
@@ -73,7 +73,7 @@ export const EXPLAIN_STEP = {
 
 export const DONE_STEP = {
   title: 'You are ready',
-  caption: 'That is everything. You can open this again from Settings, under Learn to play.',
+  caption: 'That is everything. You can open this again from the main menu, under How to play.',
 };
 
 /** The demo round: an easy letter, three easy categories, the clock stopped. */

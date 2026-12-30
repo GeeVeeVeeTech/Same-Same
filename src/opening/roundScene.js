@@ -7,7 +7,7 @@ import{Marley}from'./marley.js';
 import{congrats,niceTry}from'./roundSigns.js';
 const cl=v=>Math.max(0,Math.min(1,v)),SIGNS={congrats:[congrats,'Congratulations!'],niceTry:[niceTry,'Nice try!']};
 const SIT=.35,RISE=.65,HOLD=.7;/* seconds before she gets up, getting up, and holding the last pose */
-const HEAD=205,TALL=621;/* as in the opening. She is a little bigger here, because these signs stay close to her: she fills 80 to 90% of a phone's width */
+const HEAD=205,TALL=642;/* as in the opening. Her ears are the widest part: they stay about 3% of the width inside the edges of a phone */
 export function roundScene(root,{pics,say,onDone=()=>{},top=0,bottom=0}){
 const[motion,words]=SIGNS[say],length=(motion.frames.length-1)/motion.fps,TOTAL=SIT+RISE+length+HOLD;
 root.classList.add('mo');
@@ -15,7 +15,7 @@ root.innerHTML='<canvas></canvas><div class="mo-dog"></div><div class="mo-front"
 const[cv,dog,front,cap]=root.children,calm=matchMedia('(prefers-reduced-motion:reduce)').matches,unload=Marley.load(pics);
 let W=0,k=1,end=1,base=858,t=calm?SIT+RISE:0,last=0,raf=0,over=false;
 const size=()=>{const w=root.clientWidth,h=root.clientHeight;if(!w||!h)return;k=h/900;W=w/k;
- end=Math.min(1.45,W/460);const head=Math.max(HEAD,top/k+145);base=head+TALL*end;const most=900-bottom/k-46;if(end<1.05&&base>most){end=(most-head)/TALL;base=most}
+ end=Math.min(1.45,W/580);const head=Math.max(HEAD,top/k+145);base=head+TALL*end;const most=900-bottom/k-46;if(end<1.2&&base>most){end=(most-head)/TALL;base=most}
  const d=Math.min(2,window.devicePixelRatio||1);cv.width=w*d;cv.height=h*d;const c=cv.getContext('2d');c.setTransform(k*d,0,0,k*d,w/2*d,0);Hill.paint(c,W);front.innerHTML=Hill.front(W);
  cap.style.cssText=`bottom:${bottom+Math.max(14,20*k)}px;font-size:${Math.max(22,Math.min(46*k,w*.082))}px`;render()};
 function render(){if(!W)return;const s=t-SIT-RISE,g=Marley.at(motion,Math.max(0,s)),b=t%3.4,shut=b>3.2?1-Math.abs(b-3.3)/.1:0;

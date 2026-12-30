@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AslCapture } from '@/components/AslCapture';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
+import { HillBackground } from '@/components/HillBackground';
 import { Mascot, mascotForPlay } from '@/components/Mascot';
+import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
 import { DIDNT_CATCH_THAT } from '@/game';
 import { haptic } from '@/haptics';
@@ -25,7 +27,6 @@ import {
 import { useCompleteLearn } from '@/learn/useLearnGate';
 import { INITIAL_WALK, WALK_STEP_COUNT, canRetry, canSign, stepNumber, walkReducer } from '@/learn/walkthrough';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
-import { useGameStore } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 /** The demo clock runs from here to 0:00 on the "time runs out" step. */
@@ -46,7 +47,7 @@ function Spot({ lit, dim, style, children }: { lit: boolean; dim: boolean; style
 }
 
 /**
- * Learn to play: a guided walkthrough over a demo of the real play screen.
+ * How to play: a guided walkthrough over a demo of the real play screen.
  *
  *   1. Coach marks: the letter, the categories, the timer, Sign, Type, Finish round.
  *   2. The player signs one word for the first category, on the real recognition path.
@@ -64,7 +65,6 @@ export default function LearnScreen() {
   const isReplay = replay === '1';
   const completeLearn = useCompleteLearn();
   const reduceMotion = useReduceMotion();
-  const useMockAsl = useGameStore((s) => s.settings.useMockAsl);
 
   const [walk, dispatch] = useReducer(walkReducer, INITIAL_WALK);
   const [signing, setSigning] = useState(false);
@@ -77,8 +77,8 @@ export default function LearnScreen() {
   const explaining = step.kind === 'explain';
   const first = DEMO_CATEGORIES[0];
 
-  const service = useMemo(() => getSignSpeakService({ useMock: useMockAsl, letter: () => DEMO_LETTER }), [useMockAsl]);
-  const realtimeMint = useMemo(() => getRealtimeMinter({ useMock: useMockAsl }), [useMockAsl]);
+  const service = useMemo(() => getSignSpeakService({ letter: () => DEMO_LETTER }), []);
+  const realtimeMint = useMemo(() => getRealtimeMinter(), []);
 
   // The demo clock: stopped at the round length, except on the "time runs out" step,
   // where it counts down to 0:00 (or jumps there when the system asks for less motion).
@@ -170,12 +170,13 @@ export default function LearnScreen() {
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <HillBackground />
       <ScrollView ref={scroll} contentContainerStyle={styles.demo} keyboardShouldPersistTaps="handled">
         {/* The same header as the play screen: letter, Marley, timer. */}
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
           <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
             <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
+              <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
             </View>
           </Spot>
           <Spot lit={target === 'timer'} dim={coaching && target !== 'timer'} style={styles.dock}>
@@ -219,7 +220,7 @@ export default function LearnScreen() {
       </ScrollView>
 
       {/* The caption card: what the lit part is, and the way forward. */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: stroke }]}>
+      <View style={[styles.card, { backgroundColor: colors.panel, borderTopColor: colors.border, borderTopWidth: stroke }]}>
         <Text style={[styles.progress, { color: colors.textMuted }]}>
           Step {stepNumber(step)} of {WALK_STEP_COUNT}
         </Text>
@@ -239,31 +240,36 @@ export default function LearnScreen() {
           />
         ) : null}
 
-        {step.kind === 'done' ? (
-          <Button label={isReplay ? 'Done' : 'Start playing'} onPress={finish} />
-        ) : step.kind === 'sign' && canSign(walk) ? (
-          <Button label="Continue without signing" variant="secondary" onPress={next} />
-        ) : canRetry(walk) ? (
-          <>
-            <Button label="Try again" onPress={() => dispatch({ type: 'retry' })} />
-            <Button label="Continue" variant="secondary" onPress={next} />
-          </>
-        ) : (
-          <Button label="Next" onPress={next} />
-        )}
-        <View style={styles.row}>
-          {stepNumber(step) > 1 ? (
-            <Button label="Back" variant="secondary" style={styles.half} onPress={() => dispatch({ type: 'back' })} />
-          ) : null}
-          {step.kind !== 'done' ? (
-            <Button
-              label={isReplay ? 'Close' : 'Skip'}
-              variant="secondary"
-              style={styles.half}
-              onPress={skip}
-              hint={isReplay ? 'Closes Learn to play' : 'Skips Learn to play. You can open it later from Settings.'}
-            />
-          ) : null}
+        <View style={stepNumber(step) > 1 && styles.actions}>
+          {step.kind === 'done' ? (
+            <Button label={isReplay ? 'Done' : 'Start playing'} onPress={finish} />
+          ) : step.kind === 'sign' && canSign(walk) ? (
+            <Button label="Continue without signing" variant="secondary" onPress={next} />
+          ) : canRetry(walk) ? (
+            <>
+              <BoneStack>
+                <Button label="Try again" onPress={() => dispatch({ type: 'retry' })} />
+                <Button label="Continue" variant="secondary" onPress={next} />
+              </BoneStack>
+            </>
+          ) : (
+            <Button label="Next" onPress={next} />
+          )}
+          <View style={styles.row}>
+            {stepNumber(step) > 1 ? (
+              <Button small label="Back" variant="secondary" style={styles.half} onPress={() => dispatch({ type: 'back' })} />
+            ) : null}
+            {step.kind !== 'done' ? (
+              <Button
+                small={stepNumber(step) > 1}
+                label={isReplay ? 'Close' : 'Skip'}
+                variant="secondary"
+                style={styles.half}
+                onPress={skip}
+                hint={isReplay ? 'Closes How to play' : 'Skips How to play. You can open it later from the main menu.'}
+              />
+            ) : null}
+          </View>
         </View>
       </View>
 
@@ -298,7 +304,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACE.md },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
-  letter: { fontSize: 48, fontWeight: '900' },
+  letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { margin: SPACE.sm, gap: SPACE.md },
   submit: { marginHorizontal: SPACE.sm },
   // The ring is always there (transparent) so lighting a part does not shift the layout.
@@ -311,6 +317,8 @@ const styles = StyleSheet.create({
   caption: { fontSize: 18, lineHeight: 25 },
   extra: { fontWeight: '700' },
   picture: { width: '100%', height: 110 },
+  // On the first step Next and Skip are both bones, so they stack. After that Skip is half of a row of small buttons.
+  actions: { gap: SPACE.sm },
   row: { flexDirection: 'row', gap: SPACE.sm },
   half: { flex: 1 },
 });

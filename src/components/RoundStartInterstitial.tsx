@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { Modal, Pressable, StyleSheet, Text } from 'react-native';
+import { Modal, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { haptic } from '@/haptics';
 import { SPACE, useTheme } from '@/theme';
 
+import { HillBackground } from './HillBackground';
 import { Mascot, letterPhrase } from './Mascot';
+import { Text } from './Text';
 
 interface RoundStartInterstitialProps {
   letter: string;
@@ -44,11 +46,12 @@ export function RoundStartInterstitial({ letter, onDone }: RoundStartInterstitia
         accessibilityLabel={`${letterPhrase(letter)}. Get ready. Double tap to skip.`}
         onPress={finish}
         style={[styles.fill, { backgroundColor: colors.background }]}>
+        <HillBackground />
         <SafeAreaView style={styles.content}>
           <Mascot state="alert" size={180} animated />
-          <Text style={[styles.kicker, { color: colors.textMuted }]}>Your letter</Text>
-          <Text style={[styles.letter, { color: colors.primary }]}>{letter}</Text>
-          <Text style={[styles.skip, { color: colors.textMuted }]}>Tap to skip</Text>
+          <Text style={[styles.kicker, { color: colors.textOnHill }]}>Your letter</Text>
+          <Text font="button" style={[styles.letter, { color: colors.primary }]}>{letter}</Text>
+          <Text style={[styles.skip, { color: colors.textOnHill }]}>Tap to skip</Text>
         </SafeAreaView>
       </Pressable>
     </Modal>

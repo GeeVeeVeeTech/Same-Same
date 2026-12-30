@@ -1,8 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { answerDetail, pointsText } from '@/daily/text';
 import type { DailyScoredAnswer, Round } from '@/game';
 import { RADIUS, SPACE, useTheme } from '@/theme';
+
+import { Text } from './Text';
 
 /** A player's Daily Letter answers with the points each earned, as the server scored them. */
 export function DailyAnswerList({ round, answers, players }: { round: Round; answers: DailyScoredAnswer[]; players: number }) {

@@ -1,7 +1,11 @@
 import type { ImageSourcePropType } from 'react-native';
 
-/** The cream Marley from the opening, for the main menu. Not made by scripts/prepare-mascot.py. */
+/**
+ * Marley for the main menu: head and chest, cut straight along the top edge of the Play bone,
+ * with her front paws hanging over that edge. Not made by scripts/prepare-mascot.py.
+ */
 export const MENU_MARLEY: ImageSourcePropType = require('../../../assets/marley/menu.png');
 
-/** Her outline, for the menu's watermark. */
-export const MENU_SILHOUETTE: ImageSourcePropType = require('../../../assets/marley/menu-silhouette.png');
+/** Height to width of the picture, and how much of the width hangs below the bone's edge. */
+export const MENU_MARLEY_HEIGHT = 474 / 552;
+export const MENU_MARLEY_PAWS = 56 / 552;

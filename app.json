@@ -4,7 +4,7 @@
     "slug": "same-same",
     "description": "A word game for everyone at the table. Roll a letter, get a list of categories, and answer each one before the timer runs out. Type your answers or sign them in ASL.",
     "scheme": "same-same",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -18,7 +18,7 @@
       "supportsTablet": true,
       "bitcode": false,
       "bundleIdentifier": "com.t3hg33k.same-same",
-      "buildNumber": "8",
+      "buildNumber": "11",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -61,11 +61,10 @@
     },
     "android": {
       "package": "com.t3hg33k.samesame",
-      "versionCode": 4,
+      "versionCode": 7,
       "adaptiveIcon": {
-        "backgroundColor": "#00AB93",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png"
+        "backgroundColor": "#00A891",
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -111,7 +110,10 @@
           "image": "./assets/splash.png",
           "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#AEA598"
+          "backgroundColor": "#00A891",
+          "android": {
+            "imageWidth": 188
+          }
         }
       ],
       "expo-secure-store",

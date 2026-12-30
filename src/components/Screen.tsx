@@ -1,16 +1,20 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SPACE, useTheme } from '@/theme';
 
-/** Scrolling page with safe-area padding and the themed background. */
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+import { HillBackground } from './HillBackground';
+import { Text, type TextProps } from './Text';
+
+/** Scrolling page with safe-area padding, on Marley's hill. `headerless`: the screen has no header, so it also keeps clear of the notch. */
+export function Screen({ children, scroll = true, headerless = false }: { children: ReactNode; scroll?: boolean; headerless?: boolean }) {
   const { colors } = useTheme();
   return (
-    <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={headerless ? ['top', 'bottom', 'left', 'right'] : ['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <HillBackground />
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, headerless && styles.tall]} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
@@ -27,13 +31,14 @@ export function Heading(props: TextProps) {
 
 export function Body(props: TextProps & { muted?: boolean }) {
   const { colors } = useTheme();
-  return <Text {...props} style={[styles.body, { color: props.muted ? colors.textMuted : colors.text }, props.style]} />;
+  return <Text {...props} style={[styles.body, { color: props.muted ? colors.textOnHill : colors.text }, props.style]} />;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: SPACE.lg, gap: SPACE.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   fill: { flex: 1 },
+  tall: { flexGrow: 1 },
   heading: { fontSize: 24, fontWeight: '800' },
   body: { fontSize: 18, lineHeight: 26 },
 });

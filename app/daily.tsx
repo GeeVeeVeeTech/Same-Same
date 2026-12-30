@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
-import { Button } from '@/components/Button';
+import { BoneStack, Button } from '@/components/Button';
 import { Mascot } from '@/components/Mascot';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
+import { Text } from '@/components/Text';
 import { longDate, rankText } from '@/daily/text';
 import { useDailyLeaderboard } from '@/daily/useDailyLeaderboard';
 import { CATEGORY_BANK } from '@/data/categoryBank';
@@ -66,8 +67,10 @@ export default function DailyScreen() {
             <Text style={[styles.score, { color: colors.text }]}>{mine.score}</Text>
             <Body muted>{rankText(mine.rank, players)} so far. Scores settle when the day ends.</Body>
           </View>
-          <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} />
-          <Button label="Play again, unscored" variant="secondary" onPress={() => play(false)} hint="Your score for today stays as it is" />
+          <BoneStack>
+            <Button label="Leaderboard" onPress={() => router.push('/leaderboard')} />
+            <Button label="Play again, unscored" variant="secondary" onPress={() => play(false)} hint="Your score for today stays as it is" />
+          </BoneStack>
         </>
       ) : (
         <>
@@ -79,9 +82,11 @@ export default function DailyScreen() {
           ) : (
             <Body>One play a day counts. Your score is sent when the round ends.</Body>
           )}
-          <Button label="Play today's letter" onPress={() => play(true)} />
-          {board.result && !board.result.ok ? <Button label="Check again" variant="secondary" onPress={board.reload} /> : null}
-          <Button label="Leaderboard" variant="secondary" onPress={() => router.push('/leaderboard')} />
+          <BoneStack>
+            <Button label="Play today's letter" onPress={() => play(true)} />
+            {board.result && !board.result.ok ? <Button label="Check again" variant="secondary" onPress={board.reload} /> : null}
+            <Button label="Leaderboard" variant="secondary" onPress={() => router.push('/leaderboard')} />
+          </BoneStack>
         </>
       )}
     </Screen>

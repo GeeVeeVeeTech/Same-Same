@@ -49,6 +49,7 @@ function useFinalScore(): { round: Round; total: number } | null {
 export function RoundEnd({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const easyRead = useGameStore((s) => s.settings.easyReadFont);
   const score = useFinalScore();
   const [seen, setSeen] = useState<Round | null>(null);
   const round = score?.round ?? null;
@@ -79,6 +80,7 @@ export function RoundEnd({ children }: { children: ReactNode }) {
               top={insets.top}
               bottom={insets.bottom}
               onDone={onDone}
+              easyRead={easyRead}
               dom={{ scrollEnabled: false, contentInsetAdjustmentBehavior: 'never', style: styles.fill }}
             />
           </Fallback>

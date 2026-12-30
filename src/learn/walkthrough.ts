@@ -1,5 +1,5 @@
 /**
- * The steps of Learn to play and the rules for its one signed attempt.
+ * The steps of How to play and the rules for its one signed attempt.
  *
  *   coach 0..n-1   spotlight each part of the play screen in turn
  *   sign           the player signs one word for the first category
