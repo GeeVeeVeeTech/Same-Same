@@ -17,7 +17,7 @@ import { useNativeAppearance, useTheme } from '@/theme';
 // The splash screen stays up until the fonts are ready, so text does not change font on screen.
 void SplashScreen.preventAutoHideAsync();
 
-// Account, Game Settings and About keep the phone's own back button.
+// Game Settings keeps the phone's own back button.
 const back = () => <HeaderBack />;
 const forfeit = () => <HeaderForfeit />;
 const leaveResults = () => <HeaderLeaveResults />;
@@ -53,8 +53,8 @@ export default function RootLayout() {
             <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard', headerLeft: back }} />
             <Stack.Screen name="settings" options={{ title: 'Settings', headerLeft: back }} />
             <Stack.Screen name="game-settings" options={{ title: 'Game Settings' }} />
-            <Stack.Screen name="about" options={{ title: 'About' }} />
-            <Stack.Screen name="account" options={{ title: 'Account' }} />
+            <Stack.Screen name="about" options={{ title: 'About', headerLeft: back }} />
+            <Stack.Screen name="account" options={{ title: 'Account', headerLeft: back }} />
             <Stack.Screen name="hints" options={{ title: 'Hints', headerLeft: back }} />
             <Stack.Screen name="learn" options={{ title: 'How to play', headerLeft: back }} />
             <Stack.Screen name="auth/callback" options={{ title: 'Signing in' }} />
