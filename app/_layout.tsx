@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { AuthProvider } from '@/auth';
 import { HeaderBack, HeaderForfeit, HeaderLeaveResults } from '@/components/HeaderBack';
 import { FONT_FILES } from '@/fontFiles';
+import { useMatchNotifications } from '@/hooks/useMatchNotifications';
 import { fontFor } from '@/fonts';
 import { Opening } from '@/opening/Opening';
 import { RoundEnd } from '@/opening/RoundEnd';
@@ -25,6 +26,7 @@ const leaveResults = () => <HeaderLeaveResults />;
 export default function RootLayout() {
   const { colors, dark } = useTheme();
   useNativeAppearance();
+  useMatchNotifications();
   const easyRead = useGameStore((s) => s.settings.easyReadFont);
   const [loaded, error] = useFonts(FONT_FILES);
   // If a font cannot be loaded, the app opens with the system font. Web does not wait.

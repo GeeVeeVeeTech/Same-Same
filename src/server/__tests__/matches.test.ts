@@ -15,6 +15,9 @@ import {
   type MatchSummary,
 } from '../matches';
 
+// These tests are about other rules, and their answers are made-up words. The word check has its own tests (words.test.ts).
+jest.mock('@/game/words', () => ({ ...jest.requireActual('@/game/words'), isMadeOfKnownWords: () => true }));
+
 const T0 = Date.parse('2026-12-30T12:00:00Z');
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -49,7 +52,7 @@ function memoryStore(clock: { now: number }) {
       const open = byAge.find((m) => waiting(m) && !m.players.some((p) => p.userId === userId));
       if (!open) {
         const id = `00000000-0000-4000-8000-${String(matches.length + 1).padStart(12, '0')}`;
-        matches.push({ id, size, letter: fresh.letter, categoryIds: fresh.categoryIds, status: 'open', createdAt: iso(), finishedAt: null, players: [player(1)] });
+        matches.push({ id, size, letter: fresh.letter, categoryIds: fresh.categoryIds, status: 'open', createdAt: iso(), finishedAt: null, begunNoticeAt: null, finishedNoticeAt: null, players: [player(1)] });
         return id;
       }
       const seat = [1, 2, 3, 4].find((s) => !open.players.some((p) => p.seat === s))!;
@@ -76,6 +79,13 @@ function memoryStore(clock: { now: number }) {
       m.finishedAt = iso();
       for (const row of rows) Object.assign(m.players.find((p) => p.userId === row.userId) ?? {}, { score: row.score, rank: row.rank });
     },
+    claimNotice: async (matchId, notice) => {
+      const m = matches.find((x) => x.id === matchId);
+      const key = notice === 'begun' ? 'begunNoticeAt' : 'finishedNoticeAt';
+      if (!m || m[key]) return false;
+      m[key] = iso();
+      return true;
+    },
     displayNames: async (ids) => Object.fromEntries(ids.filter((id) => id !== 'nameless').map((id) => [id, `Name of ${id}`])),
   };
   return store;
@@ -84,6 +94,7 @@ function memoryStore(clock: { now: number }) {
 function setup(mode: '1v1' | 'group' = '1v1') {
   const clock = { now: T0 };
   const store = memoryStore(clock);
+  const pushes: { to: string[]; title: string; url: string }[] = [];
   const handlers = createMatchHandlers({
     store,
     // In these tests the bearer token is the user id.
@@ -91,6 +102,9 @@ function setup(mode: '1v1' | 'group' = '1v1') {
     bank: CATEGORY_BANK,
     now: () => clock.now,
     rng: seededRng(7),
+    notify: async (userIds, message) => {
+      pushes.push({ to: [...userIds].sort(), title: message.title, url: message.data.url });
+    },
   });
 
   const call = async (handler: (r: Request) => Promise<Response>, user: string | null, path: string, body?: unknown) => {
@@ -119,7 +133,7 @@ function setup(mode: '1v1' | 'group' = '1v1') {
     return api.submit(user, matchId, categories.map((c, i) => ({ categoryId: c.id, text: word(i, letter) })));
   };
 
-  return { clock, store, handlers, call, api, play };
+  return { clock, store, handlers, call, api, play, pushes };
 }
 
 const unique = (tag: string) => (i: number, letter: string) => `${letter}${tag}${i}`;
@@ -137,7 +151,7 @@ describe('seatState and dueAction', () => {
 
   it('leaves an open match alone until its time to fill has run out', () => {
     const player = (userId: string, submittedAt: string | null) => ({ userId, seat: 1, joinedAt, startedAt: submittedAt, submittedAt, answers: null, score: null, rank: null });
-    const match: MatchRow = { id: 'm', size: 3, letter: 'B', categoryIds: [], status: 'open', createdAt: joinedAt, finishedAt: null, players: [player('a', joinedAt), player('b', joinedAt)] };
+    const match: MatchRow = { id: 'm', size: 3, letter: 'B', categoryIds: [], status: 'open', createdAt: joinedAt, finishedAt: null, begunNoticeAt: null, finishedNoticeAt: null, players: [player('a', joinedAt), player('b', joinedAt)] };
     expect(dueAction(match, T0 + FILL_WINDOW_MS - 1)).toBe('none');
     expect(dueAction(match, T0 + FILL_WINDOW_MS)).toBe('finish');
     expect(dueAction({ ...match, players: [player('a', joinedAt)] }, T0 + FILL_WINDOW_MS)).toBe('cancel');
@@ -490,5 +504,77 @@ describe('finishing a match', () => {
     expect(done.body.match).toMatchObject({ status: 'full', me: { state: 'done' } });
     store.close = close;
     expect((await api.detail('bob', id)).body.match.status).toBe('finished');
+  });
+});
+
+describe('notifications', () => {
+  it('tells the waiting player a 1v1 has begun when the second player joins, once', async () => {
+    const { api, pushes } = setup();
+    const id = (await api.find('ann')).body.match.id as string;
+    expect(pushes).toEqual([]);
+    await api.find('bob');
+    expect(pushes).toEqual([{ to: ['ann'], title: 'Your match has begun', url: `/match?id=${id}` }]);
+    await api.detail('ann', id);
+    await api.list('bob');
+    expect(pushes).toHaveLength(1);
+  });
+
+  it('tells a group it has begun when the time to fill runs out, the next time anyone asks', async () => {
+    const { api, clock, pushes } = setup('group');
+    const id = (await api.find('ann')).body.match.id as string;
+    await api.find('bob');
+    await api.find('cat');
+    expect(pushes).toEqual([]);
+    clock.now += FILL_WINDOW_MS;
+    await api.detail('cat', id);
+    expect(pushes).toEqual([{ to: ['ann', 'bob'], title: 'Your match has begun', url: `/match?id=${id}` }]);
+  });
+
+  it('leaves out the player whose own request noticed the match had begun', async () => {
+    const { api, clock, pushes } = setup('group');
+    const id = (await api.find('ann')).body.match.id as string;
+    await api.find('bob');
+    clock.now += FILL_WINDOW_MS;
+    await api.start('bob', id);
+    expect(pushes).toEqual([{ to: ['ann'], title: 'Your match has begun', url: `/match?id=${id}` }]);
+  });
+
+  it('tells the others the results are in when the last player submits, once', async () => {
+    const { api, play, pushes } = setup();
+    const id = (await api.find('ann')).body.match.id as string;
+    await api.find('bob');
+    await play('ann', id, unique('a'));
+    expect(pushes.filter((p) => p.title === 'Results are in')).toEqual([]);
+    await play('bob', id, unique('b'));
+    expect(pushes.filter((p) => p.title === 'Results are in')).toEqual([{ to: ['ann'], title: 'Results are in', url: `/match?id=${id}` }]);
+    await api.detail('ann', id);
+    await api.detail('bob', id);
+    expect(pushes.filter((p) => p.title === 'Results are in')).toHaveLength(1);
+  });
+
+  it('says nothing about a match that is cancelled', async () => {
+    const { api, clock, pushes } = setup();
+    const id = (await api.find('ann')).body.match.id as string;
+    clock.now += FILL_WINDOW_MS;
+    expect((await api.detail('ann', id)).body.match.status).toBe('cancelled');
+    expect(pushes).toEqual([]);
+  });
+
+  it('still answers when sending fails', async () => {
+    const clock = { now: T0 };
+    const store = memoryStore(clock);
+    const handlers = createMatchHandlers({
+      store,
+      authenticate: async (request) => request.headers.get('authorization')?.replace('Bearer ', '') || null,
+      bank: CATEGORY_BANK,
+      now: () => clock.now,
+      notify: async () => {
+        throw new Error('push service down');
+      },
+    });
+    const find = (user: string) =>
+      handlers.find(new Request('https://app.example/api/matches/find', { method: 'POST', headers: { Authorization: `Bearer ${user}` }, body: JSON.stringify({ mode: '1v1' }) }));
+    await find('ann');
+    expect((await find('bob')).status).toBe(200);
   });
 });

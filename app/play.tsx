@@ -304,7 +304,7 @@ export default function PlayScreen() {
           // then straight back to the list.
           setAnswer(signingCategory.id, text, 'sign');
           setNotices((n) => ({ ...n, [signingCategory.id]: '' }));
-          react(reactionForAnswer(checkAnswer(text, round.letter)));
+          react(reactionForAnswer(checkAnswer(text, round.letter, signingCategory.id)));
           closeSigning();
         }}
         onUseKeyboard={(reason) => {

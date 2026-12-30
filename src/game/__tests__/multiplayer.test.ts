@@ -10,6 +10,9 @@ import {
   type Round,
 } from '..';
 
+// These tests are about other rules, and their answers are made-up words. The word check has its own tests (words.test.ts).
+jest.mock('@/game/words', () => ({ ...jest.requireActual('@/game/words'), isMadeOfKnownWords: () => true }));
+
 const round: Round = {
   id: 'r',
   letter: 'B',

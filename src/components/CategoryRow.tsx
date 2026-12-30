@@ -40,9 +40,9 @@ function CategoryRowInner({
   const { colors, stroke } = useTheme();
   const [focused, setFocused] = useState(false);
   const focus = focused ? colors.focus : null;
-  const status = checkAnswer(answer, letter);
+  const status = checkAnswer(answer, letter, category.id);
   const statusText =
-    status === 'valid' ? `✓ Starts with ${letter}` : status === 'wrong-letter' ? `✗ Must start with ${letter}` : '';
+    status === 'valid' ? `✓ Starts with ${letter}` : status === 'wrong-letter' ? `✗ Must start with ${letter}` : status === 'not-a-word' ? '✗ Not a word we know' : '';
   const statusColor = status === 'valid' ? colors.success : colors.danger;
   const ring = { borderColor: colors.primary, borderWidth: 4, borderRadius: RADIUS + 6, padding: 4 };
 
@@ -68,7 +68,7 @@ function CategoryRowInner({
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            onCommit?.(category.id, checkAnswer(answer, letter));
+            onCommit?.(category.id, checkAnswer(answer, letter, category.id));
           }}
           selectionColor={colors.focus ?? undefined}
           placeholder={`${letter}…`}

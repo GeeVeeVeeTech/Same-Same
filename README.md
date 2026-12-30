@@ -16,7 +16,7 @@ Marley is Jesse's fawn Akita.
 | - | - |
 | Run the app on your machine | [Setup](#setup), [Environment](#environment) |
 | Understand or deploy the Sign-Speak proxy | [Why there is a proxy](#why-there-is-a-proxy), [The proxy](#the-proxy), [Deploying the proxy](#deploying-the-proxy-eas-hosting) |
-| Learn how a feature works and how to set it up | [Learn to play](#learn-to-play-first-run-onboarding), [Accounts](#accounts-supabase), [Daily Letter](#daily-letter), [Hints](#hints), [Buying hints](#buying-hints), [Multiplayer](#multiplayer) |
+| Learn how a feature works and how to set it up | [Learn to play](#learn-to-play-first-run-onboarding), [Accounts](#accounts-supabase), [Daily Letter](#daily-letter), [Hints](#hints), [Buying hints](#buying-hints), [Real words](#real-words), [Multiplayer](#multiplayer) |
 | Find your way around the code | [Architecture](#architecture) |
 | See what is left to do | [Next steps](#next-steps) |
 
@@ -77,6 +77,7 @@ Notes for testing ASL input:
 | `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` | App | Optional. RevenueCat public Android key (`goog_...`). Without it, the Hints screen shows no packs to buy on Android. |
 | `REVENUECAT_WEBHOOK_AUTH` | Server only | The exact `Authorization` header value RevenueCat sends to `/api/purchases/webhook`. Without it the webhook answers 500 and no bought hints are credited. |
 | `REVENUECAT_ALLOW_TEST_STORE` | Server only | Optional. `1` also credits RevenueCat Test Store purchases, which are simulated and free. Development deployments only. |
+| `EXPO_PUSH_ACCESS_TOKEN` | Server only | Optional. An Expo access token for sending match notifications. Needed only when enhanced push security is on for the Expo project. |
 | `SIGN_SPEAK_REALTIME_MODEL` | Server only | Optional. Final model for realtime sessions. Default `iris.5.glance`. |
 | `SIGN_SPEAK_REALTIME_INTERIM_MODEL` | Server only | Optional. Model for the live interim text. Default `iris.5.glimpse`. |
 
@@ -272,7 +273,7 @@ One letter and one set of 12 categories a day, the same for every player, with 3
 
 ### Scoring
 
-- An answer counts if it starts with the day's letter (the same rule as a normal round).
+- An answer counts if it starts with the day's letter and is made of real words (the same rules as a normal round; see Real words).
 - **Rarity:** an answer is worth `max(1, round(3 × (1 − share)))` points, where `share` is the fraction of the day's players who gave the same answer for that category. Answers are compared without case, accents, punctuation or a leading "a / an / the".
 - **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. Answers count in the order they were given. A typed answer, a hint, a rejected read, pressing Redo after something was recognized, or signing a category a second time ends the streak. The play screen shows the streak from 2 in a row.
 - **Provisional, then final:** the score shown after a round is provisional, because rarity depends on who else plays. When the day ends, every score is worked out again against everyone who played, and `final_score` and `rank` are stored. Equal scores share a rank (1, 1, 3).
@@ -321,7 +322,7 @@ The day's round is dealt from `src/data` on both sides, so **the app and the ser
 
 ### Known limits
 
-- **No dictionary.** A made-up word that starts with the letter is accepted, and because nobody else gives it, it earns the top rarity score. Typed nonsense can therefore beat real answers. This needs answer validation (word lists or review) before the leaderboard means much.
+- **A real word is not always a right answer.** Made-up words are refused (see Real words), but "Banana" is still accepted for "Animals", and because nobody else gives it, it earns the top rarity score. Nothing checks that an answer fits its category.
 - **The clock is not enforced by the server.** A modified app could take longer than 3:00, and `method` / `firstTry` and the order of the answers are reported by the app, so a modified app could claim a sign streak it did not earn.
 - Today's board is recomputed from every entry on each request. That is fine for hundreds of players a day; beyond that it needs caching.
 
@@ -418,13 +419,34 @@ The webhook, its secret and the migration are shared with iOS, so only the store
 
 6. **Build.** Make a new Android build and install it from the internal testing track with a license tester account. Purchases by license testers are free.
 
+## Real words
+
+An answer has to be made of real words. "Blorf" is refused for the letter B, in every kind of round: solo, Daily Letter, pass and play and matches.
+
+- **What is known:** about 415,000 words. English words and names from SCOWL (sizes 10 to 80, names up to 95), city and country names from GeoNames, the words in `scripts/word-extras.txt` (brands and newer words), and every word of the hint answers. Words of two or three letters come only from the everyday lists, so that "Qx" is not taken for a word.
+- **How an answer is read:** case, accents and apostrophes are ignored, and anything that is not a letter or a digit ends a word. Every word must be known. A single letter ("Vitamin C") and a number ("7 Up") are taken as they are.
+- **Names and titles:** in Famous people, Movie titles, TV shows and Book titles any answer that starts with the letter is taken, because no list holds every name (`ANY_WORD_CATEGORY_IDS` in `src/game/words.ts`).
+- **On the play screen:** the category row says "✗ Not a word we know". A signed answer is judged the same way as a typed one, on its row.
+- **The words are stored as a Bloom filter** (`src/data/wordFilter.json`, about 700 KB) and not as a list, to keep the app small. A filter never refuses a word it holds, but it lets about 1 made-up word in 120 through.
+- **The app and the server read the same file**, so they agree. After changing it, make a new app build and redeploy the server, or the two will judge answers differently.
+
+When a real answer is refused, add the word to `scripts/word-extras.txt` and build the filter again. The word lists are downloaded, not kept in this repository; the script's first comment says where from.
+
+```bash
+node scripts/make-word-filter.mjs <folder with the downloaded lists>
+```
+
+City and country names are from [GeoNames](https://www.geonames.org), licensed CC BY 4.0. The English word lists are from [SCOWL](http://wordlist.aspell.net).
+
+Code: `src/game/words.ts`, `src/game/answers.ts` (`checkAnswer`), `scripts/make-word-filter.mjs`, `src/game/__tests__/words.test.ts`.
+
 ## Multiplayer
 
 Two ways to play against other people. Both use the same round as a solo game (one letter, 12 categories, 3:00) and the same scoring:
 
 - an accepted answer nobody else gave for that category: **1 point**
 - an accepted answer two or more players gave: **0 points** for each of them
-- a blank answer, or one that does not start with the letter: 0 points
+- a blank answer, one that does not start with the letter, or one that is not made of real words: 0 points
 
 Answers are compared without case, accents, punctuation or extra spaces ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
 
@@ -469,6 +491,8 @@ The screen is `app/match.tsx`. It shows the countdown while the match looks for 
 | `GET /api/matches/detail?id=` | One match. Everyone's answers, once it is finished. |
 | `POST /api/matches/start` `{ matchId }` | Reveals the round and starts the caller's clock. Refused with `still_filling` while the match is waiting for players. Calling it again returns the same round and deadline. |
 | `POST /api/matches/submit` `{ matchId, answers }` | Stores the caller's answers. Finishes the match if they were the last to play. |
+| `POST /api/push/register` `{ token, platform }` | This phone gets the caller's match notifications (see Notifications). |
+| `POST /api/push/unregister` `{ token }` | It stops. |
 
 ### Nothing is scored on the phone
 
@@ -484,18 +508,41 @@ Code: `src/game/{multiplayer,passAndPlay}.ts` (rules), `src/server/{matches,matc
 
 ### Setup
 
-Apply the migration and redeploy the server. There are no new environment variables.
+Apply the migrations and redeploy the server. There are no new environment variables for matches themselves.
 
 ```bash
 npx supabase db push
 ```
 
+### Notifications
+
+A player is told on their phone when a match they are in **has begun** and when its **results are in**. A tap opens that match.
+
+- **Asking.** The system's permission question appears the first time a player looks for a match, not at app start. Saying no changes nothing else.
+- **Which phone.** The app gives its Expo push token to `POST /api/push/register`; the server keeps it in `push_tokens`, which clients cannot read. A token follows whoever is signed in on that phone, and sign-out takes it back (`POST /api/push/unregister`).
+- **When.** Nothing runs on a schedule, so a notification goes out when a player's request finds the match in its new state: the last seat taken, the time to fill run out, the last answers sent. Each is sent once (`begun_notice_at` and `finished_notice_at` on the match), and never to the player whose request it was, because they are looking at it.
+- **If sending fails,** the match goes on. Notifications are a courtesy; the Multiplayer screen is the record.
+- **Not on web**, and not in a build made before `expo-notifications` was added.
+
+Code: `src/server/{push,pushStore,pushRoutes}.ts`, `app/api/push/`, `src/services/push.ts` and `src/hooks/useMatchNotifications.ts` (app side), `supabase/migrations/20261230000200_match_notifications.sql`.
+
+Setup, after the migration above:
+
+1. **iOS.** Run `npx eas-cli@latest build --platform ios` and answer yes when it offers to set up push notifications and make an Apple Push Notifications key. The provisioning profile is made again with the push capability.
+2. **Android.** Push goes through Firebase Cloud Messaging:
+   1. In the Firebase console, add Firebase to the Google Cloud project and add an Android app with the package `com.t3hg33k.samesame`.
+   2. Download `google-services.json`, put it in the project folder and add `"googleServicesFile": "./google-services.json"` under `android` in `app.json`. This file can be committed.
+   3. In Project settings, Service accounts, generate a new private key. Keep that file out of git. Upload it with `npx eas-cli@latest credentials` (Android, production, Google Service Account, FCM V1).
+3. **Build.** `expo-notifications` is native code, so both platforms need a new build.
+4. **Optional.** If "enhanced security for push notifications" is turned on for the project at expo.dev, make an access token there and set `EXPO_PUSH_ACCESS_TOKEN` on the server (sensitive).
+
 ### Known limits
 
 - **The clock is only loosely enforced.** The server refuses answers more than 15 minutes after a round was started, not after 3:00, because signing stops the clock on the phone.
-- **No dictionary**, as in the Daily Letter: a made-up word that starts with the letter scores a point.
+- **Answers are not checked against the category**, as in the Daily Letter: any real word that starts with the letter scores.
 - **Turn-based matches have not been played against a real database yet.** The rules are tested with an in-memory store; the migration and the match screen still need a run on a device after `supabase db push`.
-- **No notifications.** A player is not told when a match begins or finishes; they see it when they open the app.
+- **A notification can be late.** If every player has left the app when the time to fill runs out, nobody is told the match has begun until one of them opens it. A scheduled job would fix that.
+- **Notifications have not been tried on a device yet.** They need the push credentials above and a new build.
 - **Opponents are random.** There are no invites, friends or rematches yet.
 - **Two queues share the players.** Someone waiting for a 1v1 and someone waiting for a group are never matched with each other.
 - **A deleted account leaves its matches.** The player's seat and answers go with the account; a finished match keeps the other players' stored scores.
@@ -548,7 +595,8 @@ Pure functions with injected randomness, so everything is unit-tested:
 
 - `letters.ts` picks the round letter. Q, U, V, X, Y and Z are excluded by default; Settings changes the list.
 - `categories.ts` deals 12 distinct categories from the bank.
-- `answers.ts` normalizes answers (case, whitespace, accents). An answer counts only if it starts with the round letter.
+- `answers.ts` normalizes answers (case, whitespace, accents). An answer counts only if it starts with the round letter and is made of real words.
+- `words.ts` is the real-word check (see Real words).
 - `scoring.ts` scores a solo round: `basicScorer` gives 1 point per valid answer.
 - `daily.ts`, `dailyScoring.ts`, `rarity.ts`, `streak.ts` and `answerLog.ts` are the Daily Letter rules.
 - `multiplayer.ts` and `passAndPlay.ts` are the multiplayer rules: an answer two players share scores nothing.
@@ -674,8 +722,6 @@ The app icon is the picture `art/app-icon-source.jpg` (2048 px), resized to 1024
 
 #### The opening (`src/opening`)
 
-`art/marley-opening.mp4` is a recording of an earlier version of the opening, with Marley's old design (1080 x 1920, no sound) for sharing. It is not in the app download. The app does not play it: the opening is drawn live, so its button works.
-
 `Opening.tsx` covers the app from the root layout until Let’s go! is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
 
 `OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures, `bone.js` the bone behind the Let’s go! button (the same picture as `assets/buttons`), `fonts.js` the letters the scenes need, and `signs.js` her hand movements. A scene runs in its own web page on phones, so it cannot use the app's fonts or image files; that is why these are stored as data. With reduce motion on, the walk is left out.
@@ -703,8 +749,9 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 
 ## Next steps
 
-- **Multiplayer on devices.** Pass and play and turn-based matches are built (see Multiplayer). Turn-based matches still need testing with real players, and push notifications for "your match has begun" and "results are in".
-- **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
+- **Multiplayer on devices.** Pass and play, turn-based matches and their notifications are built (see Multiplayer). Turn-based matches and notifications still need testing with real players on real phones.
+- **Invites, friends and rematches.** Opponents are random only.
+- **Answers that fit the category.** Made-up words are refused, but nothing checks that a real word fits its category. Options: word lists per category, or player voting.
 - **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.
 - **Test realtime against the live Sign-Speak API** on real iOS and Android devices and on web. Tune the confidence threshold and check fingerspelling. Then remove the clip-upload path (the `sign/translations` proxy routes, `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` and the clip code in `AslCapture.tsx`) in its own commit.
 - **Realtime concurrency.** Sign-Speak allows 2 live sessions per account by default. Ask for more before multiplayer.

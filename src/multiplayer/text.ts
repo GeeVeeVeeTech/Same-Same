@@ -67,7 +67,7 @@ export function answerOutcome(status: MatchAnswerStatus, sharedWith: readonly st
     case 'duplicate':
       return { mark: '=', text: `Same as ${listNames(sharedWith)} · 0` };
     case 'rejected':
-      return { mark: '✗', text: 'Wrong letter · 0' };
+      return { mark: '✗', text: 'Not accepted · 0' };
     case 'blank':
       return { mark: '✗', text: 'No answer' };
   }

@@ -6,6 +6,7 @@ import type { AnswerSheet, Category, MatchMode, Round } from '@/game';
 import type { MatchSummary } from '@/server/matches';
 
 import { apiCall, type ApiResult } from './api';
+import { enableMatchNotifications } from './push';
 
 export type { MatchResultAnswer, MatchStatus, MatchSummary, SeatState } from '@/server/matches';
 
@@ -24,8 +25,12 @@ export interface MatchRoundStart {
 }
 
 /** Joins the waiting match of that mode (1v1, or a group of up to 4), or opens one. */
-export function findMatch(mode: MatchMode): Promise<ApiResult<{ match: MatchSummary }>> {
-  return apiCall('/api/matches/find', { method: 'POST', body: { mode } });
+export async function findMatch(mode: MatchMode): Promise<ApiResult<{ match: MatchSummary }>> {
+  const result = await apiCall<{ match: MatchSummary }>('/api/matches/find', { method: 'POST', body: { mode } });
+  // The moment a notification becomes useful: the match may begin, and finish, while the player is away.
+  // The system asks for permission the first time only. Not waited for: the match opens meanwhile.
+  if (result.ok) void enableMatchNotifications({ ask: true });
+  return result;
 }
 
 /** The player's matches, newest first. */

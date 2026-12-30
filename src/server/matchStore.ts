@@ -23,10 +23,12 @@ interface MatchRecord {
   status: MatchStatus;
   created_at: string;
   finished_at: string | null;
+  begun_notice_at: string | null;
+  finished_notice_at: string | null;
   match_players: PlayerRecord[];
 }
 
-const SELECT = 'id,size,letter,category_ids,status,created_at,finished_at,match_players(user_id,seat,joined_at,started_at,submitted_at,answers,score,rank)';
+const SELECT = 'id,size,letter,category_ids,status,created_at,finished_at,begun_notice_at,finished_notice_at,match_players(user_id,seat,joined_at,started_at,submitted_at,answers,score,rank)';
 
 async function must(response: Response, what: string): Promise<Response> {
   if (!response.ok) throw new Error(`${what} failed with ${response.status}`);
@@ -57,6 +59,8 @@ const toMatch = (r: MatchRecord): MatchRow => ({
   status: r.status,
   createdAt: r.created_at,
   finishedAt: r.finished_at,
+  begunNoticeAt: r.begun_notice_at ?? null,
+  finishedNoticeAt: r.finished_notice_at ?? null,
   players: (Array.isArray(r.match_players) ? r.match_players : []).map(toPlayer),
 });
 
@@ -137,6 +141,21 @@ export function createSupabaseMatchStore(db: SupabaseServer): MatchStore {
         }),
         'Closing the match',
       );
+    },
+
+    async claimNotice(matchId, notice) {
+      const column = notice === 'begun' ? 'begun_notice_at' : 'finished_notice_at';
+      const response = await must(
+        await db.rest(`matches?id=eq.${uuid(matchId, 'match id')}&${column}=is.null&select=id`, {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ [column]: new Date().toISOString() }),
+        }),
+        'Marking the notification',
+      );
+      // No row changed: another request has sent it.
+      const rows = (await response.json()) as unknown[];
+      return Array.isArray(rows) && rows.length > 0;
     },
 
     async displayNames(userIds) {

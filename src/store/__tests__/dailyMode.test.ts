@@ -3,6 +3,9 @@ import { DAILY_TIMER_SECONDS, dailyRound } from '@/game';
 
 import { useGameStore } from '../gameStore';
 
+// These tests are about other rules, and their answers are made-up words. The word check has its own tests (words.test.ts).
+jest.mock('@/game/words', () => ({ ...jest.requireActual('@/game/words'), isMadeOfKnownWords: () => true }));
+
 jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories cannot use import
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),

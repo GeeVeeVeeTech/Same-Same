@@ -1,4 +1,4 @@
-import { checkAnswer, cleanAnswer, isValidAnswer, normalizeAnswer } from '../answers';
+import { checkAnswer, cleanAnswer, normalizeAnswer } from '../answers';
 
 describe('answers', () => {
   it('cleans whitespace but keeps casing', () => {
@@ -11,10 +11,10 @@ describe('answers', () => {
   });
 
   it('accepts answers that start with the round letter, in any case', () => {
-    expect(isValidAnswer('banana', 'B')).toBe(true);
-    expect(isValidAnswer('Banana', 'b')).toBe(true);
-    expect(isValidAnswer('   banana', 'B')).toBe(true);
-    expect(isValidAnswer('Éclair', 'E')).toBe(true);
+    expect(checkAnswer('banana', 'B')).toBe('valid');
+    expect(checkAnswer('Banana', 'b')).toBe('valid');
+    expect(checkAnswer('   banana', 'B')).toBe('valid');
+    expect(checkAnswer('Éclair', 'E')).toBe('valid');
   });
 
   it('rejects other letters and empty answers', () => {

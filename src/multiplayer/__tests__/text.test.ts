@@ -35,7 +35,7 @@ describe('small words', () => {
   it('describes each answer with a mark and words', () => {
     expect(answerOutcome('unique', [])).toEqual({ mark: '✓', text: '+1' });
     expect(answerOutcome('duplicate', ['Bob', 'Cat'])).toEqual({ mark: '=', text: 'Same as Bob and Cat · 0' });
-    expect(answerOutcome('rejected', [])).toEqual({ mark: '✗', text: 'Wrong letter · 0' });
+    expect(answerOutcome('rejected', [])).toEqual({ mark: '✗', text: 'Not accepted · 0' });
     expect(answerOutcome('blank', [])).toEqual({ mark: '✗', text: 'No answer' });
   });
 

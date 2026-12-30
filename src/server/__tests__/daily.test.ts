@@ -4,6 +4,9 @@ import { dailyRound, type StoredDailyAnswer } from '@/game';
 
 import { CRON_SECRET_HEADER, createDailyHandlers, openDates, recomputeDay, type DailyRow, type DailyStore } from '../daily';
 
+// These tests are about other rules, and their answers are made-up words. The word check has its own tests (words.test.ts).
+jest.mock('@/game/words', () => ({ ...jest.requireActual('@/game/words'), isMadeOfKnownWords: () => true }));
+
 const SECRET = 'cron-secret-for-tests';
 const DAY = '2026-12-23';
 const NOON = Date.parse(`${DAY}T12:00:00Z`);
