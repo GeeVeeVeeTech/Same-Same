@@ -1,5 +1,5 @@
 import { usePathname } from 'expo-router';
-import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,14 @@ class Fallback extends Component<{ onError: () => void; children: ReactNode }, {
   }
 }
 
+/** `shown`: the app was opened at Home, so the opening played this launch. `open`: it is still covering the app. */
+const OpeningContext = createContext({ shown: false, open: false });
+
+/** Where the opening is, for screens that wait for it (the sign-in offer on Home). */
+export function useOpening(): { shown: boolean; open: boolean } {
+  return useContext(OpeningContext);
+}
+
 /**
  * Shown over the app each time it is opened at Home: Marley walks down her hill, waves hello and
  * signs "Ready to play?". Her Let’s go! button uncovers the main menu. Links to other screens skip it.
@@ -31,7 +39,9 @@ export function Opening({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const easyRead = useGameStore((s) => s.settings.easyReadFont);
-  const [open, setOpen] = useState(pathname === '/');
+  const [shown] = useState(pathname === '/');
+  const [open, setOpen] = useState(shown);
+  const state = useMemo(() => ({ shown, open }), [shown, open]);
   // The scene needs a browser or a web view, so on web it is left out of the server's HTML.
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -52,7 +62,7 @@ export function Opening({ children }: { children: ReactNode }) {
         aria-hidden={open}
         accessibilityElementsHidden={open}
         importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>
-        {children}
+        <OpeningContext.Provider value={state}>{children}</OpeningContext.Provider>
       </View>
       {open ? (
         <Animated.View exiting={FadeOut.duration(300)} style={styles.cover}>

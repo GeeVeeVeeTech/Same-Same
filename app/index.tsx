@@ -1,14 +1,16 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { BoneStack, Button } from '@/components/Button';
 import { MASCOT_LABELS, MENU_MARLEY, MENU_MARLEY_HEIGHT, MENU_MARLEY_PAWS } from '@/components/Mascot';
 import { Screen } from '@/components/Screen';
+import { SignInOffer } from '@/components/SignInOffer';
 import { Text } from '@/components/Text';
 import { TAGLINE } from '@/credits';
 import { useLearnGate } from '@/learn/useLearnGate';
+import { useOpening } from '@/opening/Opening';
 import { useGameStore } from '@/store/gameStore';
 import { SPACE, useTheme } from '@/theme';
 
@@ -21,15 +23,29 @@ export default function HomeScreen() {
   const prepareRound = useGameStore((s) => s.prepareRound);
   const auth = useAuth();
 
+  // Each launch, once Marley's opening is over: offer sign-in to a player who is signed out.
+  // Only a launch that showed the opening gets it, and only once; "Not now" closes it until the next launch.
+  const opening = useOpening();
+  const [offered, setOffered] = useState(false);
+  // Set by the offer's Sign in button until Home is left, so How to play does not open on top of the Account screen.
+  const [leaving, setLeaving] = useState(false);
+  const offerDue = opening.shown && !offered && (auth.status === 'loading' || auth.status === 'signed-out');
+  const showOffer = offerDue && !opening.open && auth.status === 'signed-out';
+
   // First run: open How to play once. Finishing or skipping it records that, so it
-  // does not open again; `opened` covers the moment before that is saved.
+  // does not open again; `opened` covers the moment before that is saved. It waits
+  // for the sign-in offer, and for Home to be the screen in front (the player may
+  // have gone to sign in).
   const learn = useLearnGate();
   const opened = useRef(false);
-  useEffect(() => {
-    if (learn !== 'offer' || opened.current) return;
-    opened.current = true;
-    router.push('/learn');
-  }, [learn, router]);
+  useFocusEffect(
+    useCallback(() => {
+      if (learn !== 'offer' || opened.current || offerDue || leaving) return;
+      opened.current = true;
+      router.push('/learn');
+    }, [learn, router, offerDue, leaving]),
+  );
+  useFocusEffect(useCallback(() => () => setLeaving(false), []));
 
   return (
     <Screen headerless>
@@ -66,8 +82,6 @@ export default function HomeScreen() {
             <Button label="How to play" variant="secondary" hint="A guided walkthrough and a practice round with no timer" onPress={() => router.push('/learn?replay=1')} />
             <Button label="Daily Letter" variant="secondary" hint="One letter a day, the same for everyone" onPress={() => router.push('/daily')} />
             <Button label="Multiplayer" variant="secondary" hint="Pass and play on this phone, or a match against other players" onPress={() => router.push('/multiplayer')} />
-            <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
-            <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
             {auth.status !== 'unconfigured' ? (
               <Button
                 label={auth.status === 'signed-in' ? (auth.profile ? `Account: ${auth.profile.displayName}` : 'Account') : 'Sign in'}
@@ -75,9 +89,21 @@ export default function HomeScreen() {
                 onPress={() => router.push('/account')}
               />
             ) : null}
+            <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
+            <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
           </BoneStack>
         </View>
       </View>
+      {showOffer ? (
+        <SignInOffer
+          onSignIn={() => {
+            setLeaving(true);
+            setOffered(true);
+            router.push('/account');
+          }}
+          onNotNow={() => setOffered(true)}
+        />
+      ) : null}
     </Screen>
   );
 }
