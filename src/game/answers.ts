@@ -1,3 +1,5 @@
+import { ANY_WORD_CATEGORY_IDS, isMadeOfKnownWords } from './words';
+
 /** Trims and collapses runs of whitespace. Keeps the player's casing for display. */
 export function cleanAnswer(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
@@ -14,16 +16,19 @@ export function normalizeAnswer(raw: string): string {
     .toLowerCase();
 }
 
-export type AnswerStatus = 'empty' | 'valid' | 'wrong-letter';
+export type AnswerStatus = 'empty' | 'valid' | 'wrong-letter' | 'not-a-word';
 
-/** An answer counts only if its first character is the round letter. */
-export function checkAnswer(raw: string, letter: string): AnswerStatus {
+/**
+ * An answer counts only if its first character is the round letter and it is
+ * made of real words (see words.ts). Give the category so that the ones whose
+ * answers are names and titles skip the word check; without it, the words are
+ * always checked.
+ */
+export function checkAnswer(raw: string, letter: string, categoryId?: string): AnswerStatus {
   const normalized = normalizeAnswer(raw);
   if (normalized.length === 0) return 'empty';
   const first = normalizeAnswer(letter).charAt(0);
-  return first !== '' && normalized.startsWith(first) ? 'valid' : 'wrong-letter';
-}
-
-export function isValidAnswer(raw: string, letter: string): boolean {
-  return checkAnswer(raw, letter) === 'valid';
+  if (first === '' || !normalized.startsWith(first)) return 'wrong-letter';
+  if (categoryId !== undefined && ANY_WORD_CATEGORY_IDS.includes(categoryId)) return 'valid';
+  return isMadeOfKnownWords(normalized) ? 'valid' : 'not-a-word';
 }

@@ -112,7 +112,8 @@ export function judgeSignedAnswer(
   if (belowConfidenceFloor(result.confidence, floor)) return { kind: 'low-confidence' };
   const answer = cleanSignedAnswer(result.text, letter);
   if (!answer) return { kind: 'unreadable' };
-  return checkAnswer(answer, letter) === 'valid' ? { kind: 'accepted', answer } : { kind: 'wrong-letter', answer };
+  // Only the letter is judged here. Whether it is a real word shows on the category's row, as for a typed answer.
+  return checkAnswer(answer, letter) === 'wrong-letter' ? { kind: 'wrong-letter', answer } : { kind: 'accepted', answer };
 }
 
 /** Shown with every rejected read. The buttons under it are Try again and Type instead. */

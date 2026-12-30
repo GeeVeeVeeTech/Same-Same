@@ -61,6 +61,7 @@ import {
   type Round,
 } from '@/game';
 
+import type { PushMessage } from './push';
 import { UUID } from './supabaseServer';
 
 export type MatchStatus = 'open' | 'full' | 'finished' | 'cancelled';
@@ -87,8 +88,13 @@ export interface MatchRow {
   status: MatchStatus;
   createdAt: string;
   finishedAt: string | null;
+  /** When the players were told the match had begun, and that it had finished. Null until then. */
+  begunNoticeAt: string | null;
+  finishedNoticeAt: string | null;
   players: MatchPlayerRow[];
 }
+
+export type MatchNotice = 'begun' | 'finished';
 
 export interface MatchStore {
   /** The player's matches, newest first. */
@@ -107,6 +113,8 @@ export interface MatchStore {
   /** Ends a match and stores the scores. Does nothing when it has already ended. */
   close(matchId: string, status: 'finished' | 'cancelled', rows: { userId: string; score: number; rank: number }[]): Promise<void>;
   displayNames(userIds: string[]): Promise<Record<string, string>>;
+  /** Marks a notification as sent. False when it already was: only the first caller sends it. */
+  claimNotice(matchId: string, notice: MatchNotice): Promise<boolean>;
 }
 
 export interface MatchOptions {
@@ -118,6 +126,8 @@ export interface MatchOptions {
   now?: () => number;
   /** Picks the letter and categories of a new match. */
   rng?: Rng;
+  /** Sends a push notification to players' phones (src/server/push.ts). Without it, none are sent. */
+  notify?: (userIds: string[], message: PushMessage) => Promise<void>;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -276,13 +286,42 @@ export function createMatchHandlers(options: MatchOptions) {
     };
   };
 
+  /**
+   * Tells the other players, once each, that the match has begun and that it
+   * has finished. The caller is in the app looking at it, so they are left out.
+   * Nothing runs on a schedule, so this happens when a player's request finds
+   * the match in its new state. A failure here never fails the request.
+   */
+  const announce = async (db: MatchStore, match: MatchRow, callerId: string): Promise<void> => {
+    const { notify } = options;
+    if (!notify || match.status === 'cancelled') return;
+    try {
+      const time = now();
+      const others = match.players.filter((p) => p.userId !== callerId);
+      const data = { url: `/match?id=${match.id}` };
+      if (match.status === 'finished') {
+        if (match.finishedNoticeAt || !(await db.claimNotice(match.id, 'finished'))) return;
+        await notify(others.map((p) => p.userId), { title: 'Results are in', body: 'Your Same-Same match has finished. See who won.', data });
+      } else if (match.players.length >= 2 && closedToJoining(match, time)) {
+        if (match.begunNoticeAt || !(await db.claimNotice(match.id, 'begun'))) return;
+        // Only those who have not started yet: the rest know.
+        const waiting = others.filter((p) => seatState(p, time) === 'waiting');
+        await notify(waiting.map((p) => p.userId), { title: 'Your match has begun', body: 'Your Same-Same match has its players. Play your round.', data });
+      }
+    } catch {
+      // The players see it when they next open the app.
+    }
+  };
+
   /** A match the caller plays in, settled. A Response when there is none. */
   const myMatch = async (db: MatchStore, userId: string, matchId: unknown): Promise<MatchRow | Response> => {
     if (typeof matchId !== 'string' || !UUID.test(matchId)) return fail(400, 'bad_request', 'Send the match id.');
     const match = await db.get(matchId);
     // Someone else's match is answered like one that does not exist.
     if (!match || !match.players.some((p) => p.userId === userId)) return fail(404, 'not_found', 'That match was not found.');
-    return settle(db, match);
+    const settled = await settle(db, match);
+    await announce(db, settled, userId);
+    return settled;
   };
 
   const summarize = (match: MatchRow, userId: string, names: Record<string, string>, withResults: boolean): MatchSummary => {
@@ -370,6 +409,8 @@ export function createMatchHandlers(options: MatchOptions) {
         const matchId = await store.joinOrCreate(userId, seats, { letter: fresh.letter, categoryIds: fresh.categories.map((c) => c.id) }, iso(time - FILL_WINDOW_MS));
         const match = await store.get(matchId);
         if (!match || !match.players.some((p) => p.userId === userId)) return fail(502, 'upstream_error', 'The match could not be opened. Try again.');
+        // Taking the last seat begins the match for those already waiting in it.
+        await announce(store, match, userId);
         return reply(200, { match: summarize(match, userId, await namesFor(store, [match]), false) });
       } catch {
         return fail(502, 'upstream_error', 'The match could not be opened. Try again.');
@@ -385,7 +426,11 @@ export function createMatchHandlers(options: MatchOptions) {
       try {
         const rows = await store.listForUser(userId, MATCH_LIST_SIZE);
         const matches: MatchRow[] = [];
-        for (const row of rows) matches.push(await settle(store, row));
+        for (const row of rows) {
+          const settled = await settle(store, row);
+          await announce(store, settled, userId);
+          matches.push(settled);
+        }
         const names = await namesFor(store, matches);
         return reply(200, { matches: matches.map((m) => summarize(m, userId, names, false)) });
       } catch {
@@ -480,6 +525,7 @@ export function createMatchHandlers(options: MatchOptions) {
         let after = saved;
         try {
           after = await settle(store, saved);
+          await announce(store, after, userId);
         } catch {
           // Left for the next read.
         }

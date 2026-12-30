@@ -70,10 +70,10 @@ export function answerSource(log: AnswerLog, categoryId: string): AnswerSource |
   return log.entries[categoryId]?.source ?? null;
 }
 
-/** The current answer keeps a sign streak going: signed, first attempt, and it starts with the letter. */
+/** The current answer keeps a sign streak going: signed, first attempt, and an answer that counts. */
 export function keepsStreak(log: AnswerLog, categoryId: string, answers: AnswerSheet, letter: string): boolean {
   const entry = log.entries[categoryId];
-  return entry?.source === 'sign' && entry.firstTry && checkAnswer(answers[categoryId] ?? '', letter) === 'valid';
+  return entry?.source === 'sign' && entry.firstTry && checkAnswer(answers[categoryId] ?? '', letter, categoryId) === 'valid';
 }
 
 /** Category ids as they are sent and scored: answered ones in the order given, then the rest in round order. */

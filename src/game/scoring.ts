@@ -48,7 +48,7 @@ export const basicScorer: Scorer = {
       players: submissions.map(({ playerId, answers }) => {
         const scored = round.categories.map((category): ScoredAnswer => {
           const raw = answers[category.id] ?? '';
-          const status = checkAnswer(raw, round.letter);
+          const status = checkAnswer(raw, round.letter, category.id);
           return {
             categoryId: category.id,
             answer: cleanAnswer(raw),

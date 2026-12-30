@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, Platform } from 'react-native';
 
 import { API_BASE } from '@/services/api';
+import { disableMatchNotifications, enableMatchNotifications } from '@/services/push';
 import { syncPurchasesUser } from '@/services/purchases';
 import { supabase } from '@/services/supabase';
 
@@ -58,6 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The store customer follows the account: set at app start, on sign-in and on sign-out.
   useEffect(() => {
     if (ready) void syncPurchasesUser(userId);
+  }, [ready, userId]);
+
+  // Match notifications follow the account too. This never asks for permission: that is done when
+  // the player first looks for a match. It keeps the phone's token current where they said yes.
+  useEffect(() => {
+    if (ready && userId) void enableMatchNotifications({ ask: false });
   }, [ready, userId]);
 
   // The saved session, then every change to it (sign-in, refresh, sign-out).
@@ -143,6 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         !supabase ? Promise.resolve(notConfigured) : native ? signInWithAppleNative(supabase) : signInWithOAuth(supabase, 'apple'),
       signInWithGoogle: () => (!supabase ? Promise.resolve(notConfigured) : signInWithOAuth(supabase, 'google' satisfies OAuthProvider)),
       signOut: async () => {
+        // While the session still works: this phone stops getting the player's notifications.
+        await disableMatchNotifications().catch(() => undefined);
         await supabase?.auth.signOut();
       },
       updateDisplayName: async (name) => {

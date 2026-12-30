@@ -118,7 +118,9 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "expo-notifications",
+      "expo-system-ui"
     ],
     "extra": {
       "router": {

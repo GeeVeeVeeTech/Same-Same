@@ -172,7 +172,7 @@ export default function ResultsScreen() {
           const scored = result.answers[i];
           const valid = scored.status === 'valid';
           const hinted = valid && answerSource(answerLog, category.id) === 'hint';
-          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : `Does not start with ${round.letter}`;
+          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : scored.status === 'not-a-word' ? 'Not a word we know' : `Does not start with ${round.letter}`;
           return (
             <View
               key={category.id}

@@ -22,5 +22,5 @@ export function hintAnswerFor(answers: HintAnswers, categoryId: string, letter: 
   const raw = byLetter && Object.prototype.hasOwnProperty.call(byLetter, key) ? byLetter[key] : null;
   if (typeof raw !== 'string') return null;
   const answer = cleanAnswer(raw);
-  return checkAnswer(answer, key) === 'valid' ? answer : null;
+  return checkAnswer(answer, key, categoryId) === 'valid' ? answer : null;
 }

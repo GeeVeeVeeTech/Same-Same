@@ -45,13 +45,13 @@ export interface MatchAnswer {
   text: string;
   /** Comparison form (answerKey). Empty unless accepted. */
   key: string;
-  /** Non-empty and starts with the round's letter. */
+  /** Non-empty, starts with the round's letter and is made of real words. */
   accepted: boolean;
 }
 
 function toMatchAnswer(round: Round, categoryId: string, raw: string): MatchAnswer {
   const text = Array.from(cleanAnswer(raw)).slice(0, MAX_MATCH_ANSWER_LENGTH).join('').trim();
-  const accepted = checkAnswer(text, round.letter) === 'valid';
+  const accepted = checkAnswer(text, round.letter, categoryId) === 'valid';
   return { categoryId, text, key: accepted ? answerKey(text) : '', accepted };
 }
 

@@ -3,6 +3,7 @@ import { CATEGORY_BANK } from '@/data/categoryBank';
 
 import { createSupabaseMatchStore } from './matchStore';
 import { createMatchHandlers } from './matches';
+import { sendPush } from './pushRoutes';
 import { parseAllowedOrigins, withCors } from './signSpeakProxy';
 import { bearerToken, createSupabaseServer } from './supabaseServer';
 
@@ -18,6 +19,7 @@ const handlers = createMatchHandlers({
     return token && db ? db.userIdFor(token) : null;
   },
   bank: CATEGORY_BANK,
+  notify: sendPush,
 });
 
 // Web pages on other origins that may call these (see SIGN_SPEAK_ALLOWED_ORIGINS in the README).

@@ -52,7 +52,7 @@ export function sanitizeDailyAnswers(round: Round, input: unknown): StoredDailyA
     if (!known.has(categoryId) || seen.has(categoryId)) continue;
     seen.add(categoryId);
     const clean = Array.from(cleanAnswer(text)).slice(0, MAX_DAILY_ANSWER_LENGTH).join('').trim();
-    const accepted = checkAnswer(clean, round.letter) === 'valid';
+    const accepted = checkAnswer(clean, round.letter, categoryId) === 'valid';
     const signed = method === 'sign';
     out.push({
       categoryId,

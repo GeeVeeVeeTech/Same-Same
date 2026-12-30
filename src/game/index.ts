@@ -1,5 +1,6 @@
 export * from './answerLog';
 export * from './answers';
+export * from './words';
 export * from './categories';
 export * from './daily';
 export * from './dailyScoring';
