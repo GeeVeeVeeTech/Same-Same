@@ -438,6 +438,8 @@ export function createMatchHandlers(options: MatchOptions) {
           match: summarize(match, userId, await namesFor(store, [match]), false),
           round: { letter: round.letter, categories: round.categories, timerSeconds: round.timerSeconds },
           startedAt: mine.startedAt,
+          // What is left of the round's clock, by the server's own clock, so a phone with the wrong time is not short-changed.
+          secondsLeft: Math.max(0, round.timerSeconds - Math.floor((time - Date.parse(mine.startedAt as string)) / 1000)),
           answersDueAt: iso(Date.parse(mine.startedAt as string) + ROUND_WINDOW_MS),
         });
       } catch {

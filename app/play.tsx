@@ -22,10 +22,16 @@ import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { hintFailureText, spendHint } from '@/services/hints';
-import { useGameStore } from '@/store/gameStore';
+import { useGameStore, type GameMode } from '@/store/gameStore';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 const WARNING_SHOWN_MS = 6000;
+
+function quitWarning(mode: GameMode): string {
+  if (mode === 'pass') return 'This ends the game for every player. Nobody\'s answers will be scored.';
+  if (mode === 'match') return 'Your answers so far will be lost, and the clock for this match keeps running.';
+  return 'Your answers will not be scored.';
+}
 
 export default function PlayScreen() {
   const router = useRouter();
@@ -46,6 +52,11 @@ export default function PlayScreen() {
   const noteSignMiss = useGameStore((s) => s.noteSignMiss);
   // A scored Daily Letter round: the sign streak multiplies points, and hints are off.
   const scoredDaily = useGameStore((s) => s.mode === 'daily' && s.dailyScored);
+  // Multiplayer rounds (pass and play, turn-based matches): no hints, and they end somewhere other than Results.
+  const mode = useGameStore((s) => s.mode);
+  const matchId = useGameStore((s) => s.matchId);
+  const passPlayer = useGameStore((s) => (s.mode === 'pass' && s.passGame ? (s.passGame.players[s.passGame.turn]?.name ?? null) : null));
+  const multiplayer = mode === 'pass' || mode === 'match';
   const auth = useAuth();
 
   // Opened with no round in play (e.g. a reload on web): go home.
@@ -97,10 +108,14 @@ export default function PlayScreen() {
     },
   });
 
-  // Any finish (timer or button) lands on Results.
+  // Any finish (timer or button) lands on Results. A multiplayer round goes back to its game instead:
+  // the next handoff in pass and play, or the match, which sends the answers.
   useEffect(() => {
-    if (status === 'finished') router.replace('/results');
-  }, [status, router]);
+    if (status !== 'finished') return;
+    if (mode === 'pass') router.replace('/pass');
+    else if (mode === 'match' && matchId) router.replace({ pathname: '/match', params: { id: matchId } });
+    else router.replace('/results');
+  }, [status, mode, matchId, router]);
 
   const service = useMemo(
     () => getSignSpeakService({ useMock: useMockAsl, letter: () => useGameStore.getState().round?.letter }),
@@ -203,6 +218,11 @@ export default function PlayScreen() {
               <Timer remainingSeconds={remaining} paused={signingFor !== null} />
             </View>
           </View>
+          {passPlayer ? (
+            <Text accessibilityRole="header" style={[styles.turn, { color: colors.text }]}>
+              {passPlayer}&apos;s turn
+            </Text>
+          ) : null}
           {streak.streak >= 2 ? (
             <View
               accessible
@@ -241,7 +261,7 @@ export default function PlayScreen() {
               onChangeMode={onChangeMode}
               onRequestSign={openSigning}
               onCommit={onCommit}
-              onRequestHint={scoredDaily ? undefined : requestHint}
+              onRequestHint={scoredDaily || multiplayer ? undefined : requestHint}
               hintLabel={hintLabel}
               hintBusy={hintFor === category.id}
               hintDisabled={!canHint}
@@ -252,7 +272,7 @@ export default function PlayScreen() {
             label="Quit round"
             variant="secondary"
             onPress={() =>
-              confirm('Quit this round?', 'Your answers will not be scored.', 'Quit', () => {
+              confirm('Quit this round?', quitWarning(mode), 'Quit', () => {
                 router.dismissTo('/');
                 abandonRound();
               })
@@ -304,6 +324,7 @@ const styles = StyleSheet.create({
   warningText: { fontSize: 20, fontWeight: '800' },
   streak: { borderRadius: RADIUS, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, alignSelf: 'flex-start' },
   streakText: { fontSize: 17, fontWeight: '800' },
+  turn: { fontSize: 20, fontWeight: '800' },
   dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, fontWeight: '900' },

@@ -1,6 +1,6 @@
 import type { Round } from '@/game';
 
-import { canStartRound, matchAnswersFrom, roundFromMatch, secondsLeft, type MatchRoundStart } from '../matches';
+import { canStartRound, matchAnswersFrom, roundFromMatch, type MatchRoundStart } from '../matches';
 
 jest.mock('../api', () => ({ apiCall: jest.fn() }));
 
@@ -19,6 +19,7 @@ const start = {
   match: { id: 'm1' },
   round: { letter: 'B', categories: round.categories, timerSeconds: 180 },
   startedAt: new Date(T0).toISOString(),
+  secondsLeft: 180,
   answersDueAt: new Date(T0 + 15 * 60_000).toISOString(),
 } as MatchRoundStart;
 
@@ -41,13 +42,5 @@ describe('match helpers', () => {
     expect(canStartRound({ status: 'full', joinsCloseAt: null, me: waiting })).toBe(true);
     expect(canStartRound({ status: 'full', joinsCloseAt: null, me: { ...waiting, state: 'done' } })).toBe(false);
     expect(canStartRound({ status: 'cancelled', joinsCloseAt: null, me: waiting })).toBe(false);
-  });
-
-  it('carries the clock on from when the round was started', () => {
-    expect(secondsLeft(start, T0)).toBe(180);
-    expect(secondsLeft(start, T0 + 61_500)).toBe(119);
-    expect(secondsLeft(start, T0 + 10 * 60_000)).toBe(0);
-    // A phone whose clock is behind the server's never gets more than the full time.
-    expect(secondsLeft(start, T0 - 30_000)).toBe(180);
   });
 });

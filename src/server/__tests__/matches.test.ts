@@ -259,9 +259,13 @@ describe('playing a round', () => {
     expect(started.body.round.timerSeconds).toBe(180);
     expect(started.body.match).toMatchObject({ letter: started.body.round.letter, me: { state: 'playing', startBy: null } });
     expect(started.body.answersDueAt).toBe(new Date(T0 + ROUND_WINDOW_MS).toISOString());
+    expect(started.body.secondsLeft).toBe(180);
 
     clock.now += MINUTE;
     const again = await api.start('ann', id);
+    expect(again.body.secondsLeft).toBe(120);
+    clock.now += 5 * MINUTE;
+    expect((await api.start('ann', id)).body.secondsLeft).toBe(0);
     expect(again.body.startedAt).toBe(started.body.startedAt);
     expect(again.body.answersDueAt).toBe(started.body.answersDueAt);
     expect(again.body.round).toEqual(started.body.round);

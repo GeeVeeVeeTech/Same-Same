@@ -417,13 +417,15 @@ Two ways to play against other people. Both use the same round as a solo game (o
 
 Answers are compared without case, accents, punctuation or extra spaces ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
 
-**Only the rules and the server are built so far. There are no multiplayer screens yet.**
+Multiplayer is opened from the home screen (`app/multiplayer.tsx`). Every multiplayer round is played on the normal Play screen, with hints switched off; when it ends, the app goes back to the game it belongs to instead of to Results. Both modes show their results with the same view (`src/components/MatchResults.tsx`): who won, every score, and every answer side by side.
 
 ### Pass and play
 
 2 to 4 players on one phone, no account and no server. Each player plays the round in turn; between turns the phone is handed over and nobody's answers are shown until the last player has finished. The whole game is plain data and functions in `src/game/passAndPlay.ts`:
 
 `createPassAndPlay(round, names)` → `beginTurn` → `finishTurn(answers)` → ... → `passAndPlayResults`.
+
+The screen is `app/pass.tsx`: who is playing (2 to 4, names optional), a "Pass the phone to Ann" handoff before each turn, and the results. The timer is the one from Settings. Quitting a turn ends the game for everyone. The game is kept in memory only, so closing the app ends it.
 
 ### Turn-based matches
 
@@ -447,6 +449,8 @@ Signed-in players are matched with random opponents. There are two modes, each w
 
 Nothing runs on a schedule: a match is cancelled or finished the next time one of its players asks about it. A player can have 5 matches going at once.
 
+The screen is `app/match.tsx`. It shows the countdown while the match looks for players (reading the match again every 3 seconds), the button to start the round once it has begun, and then the wait for the others (every 15 seconds) and the results. When a round ends, this screen sends the answers; if that fails, the answers stay on the phone and a "Send again" button is shown. A round that is opened again carries on with the time the server says is left. The player's matches are listed on the Multiplayer screen.
+
 | Route | What |
 | --- | --- |
 | `POST /api/matches/find` `{ mode }` | `mode` is `"1v1"` or `"group"`. Joins the waiting match of that mode, or opens one. |
@@ -465,7 +469,7 @@ All routes need a signed-in caller. The app sends answers only; which answers ar
 
 Seating is one database transaction (`join_match`), so two players cannot take the same seat. `/api/hints/spend` refuses a hint for the letter and categories of a match round the player has started and not submitted.
 
-Code: `src/game/{multiplayer,passAndPlay}.ts` (rules), `src/server/{matches,matchStore,matchRoutes}.ts`, `app/api/matches/`, `src/services/matches.ts` (app side), `supabase/migrations/20261230000100_matches.sql`.
+Code: `src/game/{multiplayer,passAndPlay}.ts` (rules), `src/server/{matches,matchStore,matchRoutes}.ts`, `app/api/matches/`, `src/services/matches.ts` (app side), `app/{multiplayer,pass,match}.tsx` and `src/multiplayer/text.ts` (screens and their wording), `supabase/migrations/20261230000100_matches.sql`.
 
 ### Setup
 
@@ -479,6 +483,8 @@ npx supabase db push
 
 - **The clock is only loosely enforced.** The server refuses answers more than 15 minutes after a round was started, not after 3:00, because signing stops the clock on the phone.
 - **No dictionary**, as in the Daily Letter: a made-up word that starts with the letter scores a point.
+- **Turn-based matches have not been played against a real database yet.** The rules are tested with an in-memory store; the migration and the match screen still need a run on a device after `supabase db push`.
+- **No notifications.** A player is not told when a match begins or finishes; they see it when they open the app.
 - **Opponents are random.** There are no invites, friends or rematches yet.
 - **Two queues share the players.** Someone waiting for a 1v1 and someone waiting for a group are never matched with each other.
 - **A deleted account leaves its matches.** The player's seat and answers go with the account; a finished match keeps the other players' stored scores.
@@ -652,7 +658,7 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 
 ## Next steps
 
-- **Multiplayer screens.** The rules and the server for pass and play and turn-based matches are built (see Multiplayer); the screens are not.
+- **Multiplayer on devices.** Pass and play and turn-based matches are built (see Multiplayer). Turn-based matches still need testing with real players, and push notifications for "your match has begun" and "results are in".
 - **Answer validation.** Today an answer only has to start with the letter. Add checks that it fits the category (word lists, a dictionary, or player voting).
 - **Deploy the proxy** (steps above) and set the proxy URL for production builds.
 - **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.

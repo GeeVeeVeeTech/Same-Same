@@ -46,6 +46,7 @@ export default function HomeScreen() {
         }}
       />
       <Button label="Daily Letter" variant="secondary" hint="One letter a day, the same for everyone" onPress={() => router.push('/daily')} />
+      <Button label="Multiplayer" variant="secondary" hint="Pass and play on this phone, or a match against other players" onPress={() => router.push('/multiplayer')} />
       {auth.status !== 'unconfigured' ? (
         <Button
           label={auth.status === 'signed-in' ? (auth.profile ? `Account: ${auth.profile.displayName}` : 'Account') : 'Sign in'}

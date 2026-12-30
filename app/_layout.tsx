@@ -25,6 +25,9 @@ export default function RootLayout() {
             <Stack.Screen name="play" options={{ title: 'Play', headerBackVisible: false, gestureEnabled: false }} />
             <Stack.Screen name="results" options={{ title: 'Results', headerBackVisible: false, gestureEnabled: false }} />
             <Stack.Screen name="daily" options={{ title: 'Daily Letter' }} />
+            <Stack.Screen name="multiplayer" options={{ title: 'Multiplayer' }} />
+            <Stack.Screen name="pass" options={{ title: 'Pass and play' }} />
+            <Stack.Screen name="match" options={{ title: 'Match' }} />
             <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             <Stack.Screen name="about" options={{ title: 'About' }} />

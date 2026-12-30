@@ -13,6 +13,12 @@ export interface MatchRoundStart {
   match: MatchSummary;
   round: { letter: string; categories: Category[]; timerSeconds: number };
   startedAt: string;
+  /**
+   * Seconds left on the round's clock, by the server's clock. The full time on
+   * a first start; less when a round is opened again, which carries on from
+   * when it was started.
+   */
+  secondsLeft: number;
   /** After this the server no longer takes the answers. */
   answersDueAt: string;
 }
@@ -57,14 +63,4 @@ export function roundFromMatch(start: MatchRoundStart): Round {
 /** The answers of a finished round, ready to send: one entry per category. */
 export function matchAnswersFrom(round: Round, answers: AnswerSheet): { categoryId: string; text: string }[] {
   return round.categories.map((c) => ({ categoryId: c.id, text: answers[c.id] ?? '' }));
-}
-
-/**
- * Seconds left on the round's clock. A round that is opened again (the app was
- * closed, or the match was opened on another phone) carries on from when it
- * was started; it does not get its full time back.
- */
-export function secondsLeft(start: Pick<MatchRoundStart, 'startedAt' | 'round'>, now: number): number {
-  const elapsed = Math.max(0, Math.floor((now - Date.parse(start.startedAt)) / 1000));
-  return Math.max(0, start.round.timerSeconds - elapsed);
 }
