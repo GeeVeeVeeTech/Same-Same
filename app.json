@@ -18,7 +18,7 @@
       "supportsTablet": true,
       "bitcode": false,
       "bundleIdentifier": "com.t3hg33k.same-same",
-      "buildNumber": "8",
+      "buildNumber": "11",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -61,7 +61,7 @@
     },
     "android": {
       "package": "com.t3hg33k.samesame",
-      "versionCode": 4,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#00AB93",
         "foregroundImage": "./assets/android-icon-foreground.png",
