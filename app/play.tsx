@@ -1,12 +1,13 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
 import { Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
+import { useForfeitRound } from '@/components/HeaderBack';
 import { HillBackground } from '@/components/HillBackground';
 import {
   Mascot,
@@ -17,7 +18,6 @@ import {
   type MascotReaction,
 } from '@/components/Mascot';
 import { Timer } from '@/components/Timer';
-import { confirm } from '@/confirm';
 import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
@@ -40,7 +40,7 @@ export default function PlayScreen() {
   const setAnswer = useGameStore((s) => s.setAnswer);
   const setInputMode = useGameStore((s) => s.setInputMode);
   const finishRound = useGameStore((s) => s.finishRound);
-  const abandonRound = useGameStore((s) => s.abandonRound);
+  const forfeitRound = useForfeitRound();
   const pauseTimer = useGameStore((s) => s.pauseTimer);
   const resumeTimer = useGameStore((s) => s.resumeTimer);
   const answerLog = useGameStore((s) => s.answerLog);
@@ -102,6 +102,17 @@ export default function PlayScreen() {
   useEffect(() => {
     if (status === 'finished') router.replace('/results');
   }, [status, router]);
+
+  // Android's own back button does the same as the one in the header: it asks, then forfeits.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        forfeitRound();
+        return true;
+      });
+      return () => sub.remove();
+    }, [forfeitRound]),
+  );
 
   const service = useMemo(
     () => getSignSpeakService({ useMock: useMockAsl, letter: () => useGameStore.getState().round?.letter }),
@@ -253,12 +264,7 @@ export default function PlayScreen() {
           <Button
             label="Quit round"
             variant="secondary"
-            onPress={() =>
-              confirm('Quit this round?', 'Your answers will not be scored.', 'Quit', () => {
-                router.dismissTo('/');
-                abandonRound();
-              })
-            }
+            onPress={forfeitRound}
           />
         </ScrollView>
       </KeyboardAvoidingView>

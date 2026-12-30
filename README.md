@@ -538,6 +538,10 @@ Where Marley appears:
 - **Empty and error states:** the shared `EmptyState` component (sleepy Marley, a message, an action button). Used for camera permission denied, recognition and network failures, no camera on web, and a category bank too small to deal a round.
 - **Watermark:** a faint silhouette (6% opacity) at the bottom corner of Home and Results. It has its own space at the end of the page, so it is never behind text.
 
+#### Back buttons
+
+Every screen except the opening and Home has a back button in its header. Account, Settings and About use the phone's own. The others use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
+
 #### The background
 
 Marley's hill is behind every screen (`src/components/HillBackground.tsx`). It is a still picture, not the live drawing the opening uses. The theme's background colour is laid over it (`HILL_WASH` in `src/theme.ts`) so text keeps 4.5:1 contrast on every part of it. High contrast leaves the hill out. Muted text that is not on a card uses `textOnHill`, which is stronger than `textMuted`.
