@@ -46,6 +46,8 @@ export default function HomeScreen() {
         }}
       />
       <Button label="Daily Letter" variant="secondary" hint="One letter a day, the same for everyone" onPress={() => router.push('/daily')} />
+      <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
+      <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
       {auth.status !== 'unconfigured' ? (
         <Button
           label={auth.status === 'signed-in' ? (auth.profile ? `Account: ${auth.profile.displayName}` : 'Account') : 'Sign in'}
@@ -53,8 +55,6 @@ export default function HomeScreen() {
           onPress={() => router.push('/account')}
         />
       ) : null}
-      <Button label="Settings" variant="secondary" onPress={() => router.push('/settings')} />
-      <Button label="About" variant="secondary" onPress={() => router.push('/about')} />
     </Screen>
   );
 }
