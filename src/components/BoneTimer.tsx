@@ -13,7 +13,7 @@ const MARLEY = 60;
 const BONE = { width: 52, height: 26 };
 /** Marley starts centred under the round letter (72 wide). */
 const START = 6;
-/** How long Marley takes to jump, eat the bone and chew. Play waits this long before it leaves. */
+/** How long Marley takes to jump, eat the bone and chew. Play waits this long before the "Time's up!" pop-up. */
 export const EAT_MS = 1300;
 
 interface BoneTimerProps {

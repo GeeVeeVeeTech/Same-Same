@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
@@ -19,6 +19,7 @@ import {
 } from '@/components/Mascot';
 import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
+import { TimesUpModal } from '@/components/TimesUpModal';
 import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
@@ -62,10 +63,13 @@ export default function PlayScreen() {
   // Opened with no round in play (e.g. a reload on web): go home.
   const [missingAtMount] = useState(() => !round || status !== 'playing');
 
-  // When time runs out, Marley eats the bone before the app moves on. With reduce motion on it moves on at once.
+  // When time runs out, Marley eats the bone, then signs "Time's up!" in a pop-up, and then the app
+  // moves on. With reduce motion on she does not eat the bone.
   const finishReason = useGameStore((s) => s.finishReason);
   const reduceMotion = useReduceMotion();
-  const eating = status === 'finished' && finishReason === 'time-up' && !reduceMotion && !missingAtMount;
+  const timeUp = status === 'finished' && finishReason === 'time-up' && !missingAtMount;
+  const eating = timeUp && !reduceMotion;
+  const [popUp, setPopUp] = useState<'waiting' | 'open' | 'done'>('waiting');
 
   const [signingFor, setSigningFor] = useState<string | null>(null);
   const [notices, setNotices] = useState<Record<string, string>>({});
@@ -122,10 +126,12 @@ export default function PlayScreen() {
       else if (mode === 'match' && matchId) router.replace({ pathname: '/match', params: { id: matchId } });
       else router.replace('/results');
     };
-    if (!eating) return leave();
-    const timer = setTimeout(leave, EAT_MS);
+    if (!timeUp || popUp === 'done') return leave();
+    if (popUp === 'open') return;
+    Keyboard.dismiss();
+    const timer = setTimeout(() => setPopUp('open'), eating ? EAT_MS : 0);
     return () => clearTimeout(timer);
-  }, [status, eating, mode, matchId, router]);
+  }, [status, timeUp, eating, popUp, mode, matchId, router]);
 
   // Android's own back button does the same as the one in the header: it asks, then forfeits.
   useFocusEffect(
@@ -335,6 +341,7 @@ export default function PlayScreen() {
           closeSigning();
         }}
       />
+      {timeUp && popUp === 'open' ? <TimesUpModal onDone={() => setPopUp('done')} /> : null}
     </SafeAreaView>
   );
 }

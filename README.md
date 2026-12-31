@@ -574,7 +574,7 @@ src/
   server/                 The logic behind the API routes, and its tests
   auth/                   Sign-in flows, session storage, the profile
   store/gameStore.ts      The one Zustand store: settings + current round
-  opening/                Marley's opening and end-of-round scenes
+  opening/                Marley's opening and her signed lines
   components/             Shared parts of screens: CategoryRow, Timer, AslCapture, Mascot/ ...
   daily/, learn/, multiplayer/   Wording and rules for those screens
   data/                   Category bank and hint answers
@@ -690,10 +690,9 @@ Where Marley appears:
 - **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Let’s go! button, then holds her arms open, palms up. Let’s go! uncovers Home. See below.
 - **Home:** looking over the Play bone with her paws on it, both tilted a little, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
-- **Play:** 60 dp, in the header under the letter and the timer. As time passes she slides slowly from under the letter to a bone at the end of the line, as a still picture (`src/components/BoneTimer.tsx`). When time runs out she jumps on it and eats it, which takes 1.3 seconds (`EAT_MS`), and then the round ends as usual. Finish round and reduce motion skip that. She stands still while the clock is paused. How to play shows the same header.
+- **Play:** 60 dp, in the header under the letter and the timer. As time passes she slides slowly from under the letter to a bone at the end of the line, as a still picture (`src/components/BoneTimer.tsx`). When time runs out she jumps on it and eats it, which takes 1.3 seconds (`EAT_MS`; left out with reduce motion). Then she signs "Time's up!" in a pop-up over the game (`src/components/TimesUpModal.tsx`), about 3 seconds, tap to skip, and the app moves on. Finish round skips both. She stands still while the clock is paused. How to play shows the same header.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
-- **End of a round:** full screen over Results, once per round. She signs "Congratulations" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try" below that. About 5 seconds. Tap to skip.
-- **Results:** large, by score.
+- **Results:** large, signing "Congratulations!" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try!" below that, with the words under her. A tap plays it again (`src/components/ScoreMarley.tsx`).
 - **Empty and error states:** the shared `EmptyState` component (sleepy Marley, a message, an action button). Used for camera permission denied, recognition and network failures, no camera on web, and a category bank too small to deal a round.
 
 #### Back buttons
@@ -730,9 +729,7 @@ The app icon is the picture `art/app-icon-source.jpg` (2048 px), cropped in slig
 
 "Ready to play?" and the open arms after it are recorded from a video of someone signing them (`readyMotion.js`). Her "Hello" is posed by hand in `signs.js`.
 
-The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). So is "Nice try" (`niceTryMotion.js`).
-
-**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). About plays `thanks` when it opens, and again on a tap. No screen uses the others yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
+**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). About plays `thanks` when it opens, and again on a tap. The pop-up at the end of a round plays `time`. Results plays `congrats` or `niceTry`. No screen uses `good` yet. `congrats` and `niceTry` are also recorded from videos of someone signing them (`congratsMotion.js`, `niceTryMotion.js`). `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
 
 The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is used only to recognize the player's own signing.
 
@@ -740,7 +737,7 @@ The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is us
 
 The audience includes Deaf and hard-of-hearing players. The app has no audio cues.
 
-- Timer warnings and round end are visual: the timer changes colour, label and border; Marley goes on alert and a warning banner appears under the timer; Results opens with a full-width "Time's up!" banner. Haptics back these up and can be turned off.
+- Timer warnings and round end are visual: the timer changes colour, label and border; Marley goes on alert and a warning banner appears under the timer; a "Time's up!" pop-up opens over the game when time runs out; Results opens with a full-width banner when the player finished the round. Haptics back these up and can be turned off.
 - State is never shown by colour alone. Valid, invalid and selected states also carry a symbol or text.
 - Touch targets are at least 52 dp. Text scales with the system font size.
 - Controls have screen reader labels, roles and states. Timer warnings are also announced to screen readers.
