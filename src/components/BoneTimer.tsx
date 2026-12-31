@@ -19,6 +19,8 @@ export const EAT_MS = 1300;
 interface BoneTimerProps {
   totalSeconds: number;
   remainingSeconds: number;
+  /** Milliseconds between changes of remainingSeconds. A real clock changes once a second; a sped-up demo, more often. */
+  tickMs?: number;
   /** Time is up: Marley jumps on the bone and eats it. */
   eating: boolean;
   mascot: MascotState;
@@ -28,7 +30,7 @@ interface BoneTimerProps {
  * The round's time as a walk: Marley goes from under the letter to a bone at the end of the line, and
  * is there when time is up. She is a still picture that slides at a steady speed. It repeats what Timer says, so screen readers get Marley but not the bone.
  */
-export function BoneTimer({ totalSeconds, remainingSeconds, eating, mascot }: BoneTimerProps) {
+export function BoneTimer({ totalSeconds, remainingSeconds, tickMs = 1000, eating, mascot }: BoneTimerProps) {
   const { colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const [width, setWidth] = useState(0);
@@ -44,12 +46,12 @@ export function BoneTimer({ totalSeconds, remainingSeconds, eating, mascot }: Bo
   const lifted = useSharedValue(0);
   const gone = useSharedValue(0);
 
-  // The clock changes once a second; a one-second glide to each new place makes that one steady movement.
+  // A glide to each new place that lasts until the next change makes that one steady movement.
   useEffect(() => {
     const glide = !first.current && !reduceMotion;
     first.current = false;
-    along.value = glide ? withTiming(target, { duration: eating ? 120 : 1000, easing: Easing.linear }) : target;
-  }, [target, eating, reduceMotion, along]);
+    along.value = glide ? withTiming(target, { duration: eating ? 120 : tickMs, easing: Easing.linear }) : target;
+  }, [target, tickMs, eating, reduceMotion, along]);
 
   useEffect(() => {
     if (!eating) {

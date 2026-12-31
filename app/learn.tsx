@@ -19,12 +19,14 @@ import {
   DEMO_CATEGORIES,
   DEMO_LETTER,
   DEMO_TIMER_SECONDS,
+  DEMO_WORD,
   DONE_STEP,
   EXPLAIN_STEP,
   RESULT_STEP,
   SIGN_STEP,
   type CoachTarget,
 } from '@/learn/content';
+import { DemoCamera } from '@/learn/DemoCamera';
 import { useCompleteLearn } from '@/learn/useLearnGate';
 import { INITIAL_WALK, WALK_STEP_COUNT, canRetry, canSign, stepNumber, walkReducer } from '@/learn/walkthrough';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
@@ -33,6 +35,8 @@ import { RADIUS, SPACE, useTheme } from '@/theme';
 /** The demo clock runs from here to 0:00 on the "time runs out" step. */
 const RUN_DOWN_FROM_SECONDS = 10;
 const RUN_DOWN_TICK_MS = 300;
+/** "Watch Marley": how much of the round goes by at each tick. */
+const WATCH_STEP_SECONDS = 10;
 
 const noop = () => {};
 
@@ -50,7 +54,7 @@ function Spot({ lit, dim, style, children }: { lit: boolean; dim: boolean; style
 /**
  * How to play: a guided walkthrough over a demo of the real play screen.
  *
- *   1. Coach marks: the letter, the categories, the timer, Sign, Type, Finish round.
+ *   1. Coach marks: the letter, the categories, the timer, Marley and the bone, Sign, the camera view, Type, Finish round.
  *   2. The player signs one word for the first category, on the real recognition path.
  *   3. The answer lands in the category, accepted or rejected by the real rules.
  *   4. "Repeat, then Finish round", and the timer runs to 0:00 to show the round ending.
@@ -76,30 +80,36 @@ export default function LearnScreen() {
   const target: CoachTarget | null = step.kind === 'coach' ? COACH_MARKS[step.index].target : null;
   const coaching = step.kind === 'coach';
   const explaining = step.kind === 'explain';
+  const watching = target === 'marley';
+  /** These steps show the camera view in place of the play screen. */
+  const camera = target === 'connect' || target === 'read' ? target : null;
   const first = DEMO_CATEGORIES[0];
 
   const service = useMemo(() => getSignSpeakService({ letter: () => DEMO_LETTER }), []);
   const realtimeMint = useMemo(() => getRealtimeMinter(), []);
 
-  // The demo clock: stopped at the round length, except on the "time runs out" step,
-  // where it counts down to 0:00 (or jumps there when the system asks for less motion).
+  // The demo clock: stopped at the round length, except on two steps. On "Watch Marley" a whole round
+  // goes by in a few seconds, so she gets to the bone. On the "time runs out" step the last seconds
+  // count down to 0:00. When the system asks for less motion, it jumps to halfway and to 0:00 instead.
   useEffect(() => {
-    let value = explaining ? (reduceMotion ? 0 : RUN_DOWN_FROM_SECONDS) : DEMO_TIMER_SECONDS;
+    let value = DEMO_TIMER_SECONDS;
+    if (explaining) value = reduceMotion ? 0 : RUN_DOWN_FROM_SECONDS;
+    else if (watching && reduceMotion) value = DEMO_TIMER_SECONDS / 2;
     const show = setTimeout(() => setRemaining(value), 0);
-    if (!explaining || reduceMotion) return () => clearTimeout(show);
+    if (!(explaining || watching) || reduceMotion) return () => clearTimeout(show);
     const tick = setInterval(() => {
-      value -= 1;
+      value = Math.max(0, value - (watching ? WATCH_STEP_SECONDS : 1));
       setRemaining(value);
       if (value <= 0) {
         clearInterval(tick);
-        haptic('round-end');
+        if (explaining) haptic('round-end');
       }
     }, RUN_DOWN_TICK_MS);
     return () => {
       clearTimeout(show);
       clearInterval(tick);
     };
-  }, [explaining, reduceMotion]);
+  }, [explaining, watching, reduceMotion]);
 
   // Keep the lit part on screen: the Finish round button is at the bottom of the list.
   useEffect(() => {
@@ -173,60 +183,67 @@ export default function LearnScreen() {
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <HillBackground />
       <ScrollView ref={scroll} contentContainerStyle={styles.demo} keyboardShouldPersistTaps="handled">
-        {/* The same header as the play screen: letter, timer, and Marley's walk to the bone. */}
-        <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
-          <View style={styles.headerRow}>
-            <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
-              <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
-                <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
+        {camera ? (
+          <DemoCamera key={camera} show={camera} category={first.text} letter={DEMO_LETTER} word={DEMO_WORD} />
+        ) : (
+          <>
+            {/* The same header as the play screen: letter, timer, and Marley's walk to the bone. */}
+            <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
+              <View style={styles.headerRow}>
+                <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
+                  <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
+                    <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
+                  </View>
+                </Spot>
+                <Spot lit={target === 'timer'} dim={coaching && target !== 'timer' && !watching}>
+                  <Timer remainingSeconds={remaining} paused={!explaining && !watching} />
+                </Spot>
               </View>
-            </Spot>
-            <Spot lit={target === 'timer'} dim={coaching && target !== 'timer'}>
-              <Timer remainingSeconds={remaining} paused={!explaining} />
-            </Spot>
-          </View>
-          <View style={coaching && target !== 'timer' ? styles.dim : null}>
-            <BoneTimer
-              totalSeconds={DEMO_TIMER_SECONDS}
-              remainingSeconds={remaining}
-              eating={remaining <= 0 && !reduceMotion}
-              mascot={mascotForPlay({ recognizing: false, reaction, remainingSeconds: remaining })}
-            />
-          </View>
-        </View>
-
-        <Spot
-          lit={target === 'categories'}
-          dim={coaching && target !== 'categories' && target !== 'sign' && target !== 'type'}
-          style={styles.list}>
-          {DEMO_CATEGORIES.map((category, index) => {
-            const isFirst = index === 0;
-            const faded = !isFirst && (dimOthers || target === 'sign' || target === 'type');
-            return (
-              // Only the first row's Sign button is live, and only on the signing step.
-              <View key={category.id} pointerEvents={isFirst && mayOpenCamera ? 'auto' : 'none'} style={faded ? styles.dim : null}>
-                <CategoryRow
-                  index={index}
-                  category={category}
-                  letter={DEMO_LETTER}
-                  answer={isFirst ? answer : ''}
-                  mode={isFirst ? 'asl' : 'keyboard'}
-                  notice={isFirst ? notice : undefined}
-                  highlight={isFirst ? (target === 'sign' || mayOpenCamera ? 'sign' : target === 'type' ? 'mode' : undefined) : undefined}
-                  onChangeAnswer={noop}
-                  onChangeMode={noop}
-                  onRequestSign={() => mayOpenCamera && setSigning(true)}
+              <Spot lit={watching} dim={coaching && !watching}>
+                <BoneTimer
+                  totalSeconds={DEMO_TIMER_SECONDS}
+                  remainingSeconds={remaining}
+                  tickMs={RUN_DOWN_TICK_MS}
+                  eating={remaining <= 0 && !reduceMotion}
+                  mascot={mascotForPlay({ recognizing: false, reaction, remainingSeconds: remaining })}
                 />
-              </View>
-            );
-          })}
-        </Spot>
+              </Spot>
+            </View>
 
-        <Spot lit={target === 'submit'} dim={coaching && target !== 'submit'} style={styles.submit}>
-          <View pointerEvents="none">
-            <Button label="Finish round" onPress={noop} />
-          </View>
-        </Spot>
+            <Spot
+              lit={target === 'categories'}
+              dim={coaching && target !== 'categories' && target !== 'sign' && target !== 'type'}
+              style={styles.list}>
+              {DEMO_CATEGORIES.map((category, index) => {
+                const isFirst = index === 0;
+                const faded = !isFirst && (dimOthers || target === 'sign' || target === 'type');
+                return (
+                  // Only the first row's Sign button is live, and only on the signing step.
+                  <View key={category.id} pointerEvents={isFirst && mayOpenCamera ? 'auto' : 'none'} style={faded ? styles.dim : null}>
+                    <CategoryRow
+                      index={index}
+                      category={category}
+                      letter={DEMO_LETTER}
+                      answer={isFirst ? answer : ''}
+                      mode={isFirst ? 'asl' : 'keyboard'}
+                      notice={isFirst ? notice : undefined}
+                      highlight={isFirst ? (target === 'sign' || mayOpenCamera ? 'sign' : target === 'type' ? 'mode' : undefined) : undefined}
+                      onChangeAnswer={noop}
+                      onChangeMode={noop}
+                      onRequestSign={() => mayOpenCamera && setSigning(true)}
+                    />
+                  </View>
+                );
+              })}
+            </Spot>
+
+            <Spot lit={target === 'submit'} dim={coaching && target !== 'submit'} style={styles.submit}>
+              <View pointerEvents="none">
+                <Button label="Finish round" onPress={noop} />
+              </View>
+            </Spot>
+          </>
+        )}
       </ScrollView>
 
       {/* The caption card: what the lit part is, and the way forward. */}

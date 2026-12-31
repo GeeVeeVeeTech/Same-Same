@@ -22,7 +22,7 @@ const atSign = () => run(INITIAL_WALK, ...COACH_MARKS.map(() => next));
 
 describe('How to play walkthrough', () => {
   it('points at the play screen parts in order, then asks for a sign', () => {
-    expect(COACH_MARKS.map((m) => m.target)).toEqual(['letter', 'categories', 'timer', 'sign', 'type', 'submit']);
+    expect(COACH_MARKS.map((m) => m.target)).toEqual(['letter', 'categories', 'timer', 'marley', 'sign', 'connect', 'read', 'type', 'submit']);
     let state = INITIAL_WALK;
     COACH_MARKS.forEach((_, index) => {
       expect(state.step).toEqual({ kind: 'coach', index });

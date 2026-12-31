@@ -6,8 +6,8 @@ import type { Category } from '@/game';
  * signed attempt are in walkthrough.ts.
  */
 
-/** The parts of the play screen the tour points at, in order. */
-export type CoachTarget = 'letter' | 'categories' | 'timer' | 'sign' | 'type' | 'submit';
+/** The parts of the play screen the tour points at, in order. `connect` and `read` show the camera view instead (DemoCamera). */
+export type CoachTarget = 'letter' | 'categories' | 'timer' | 'marley' | 'sign' | 'connect' | 'read' | 'type' | 'submit';
 
 export interface CoachMark {
   target: CoachTarget;
@@ -32,9 +32,24 @@ export const COACH_MARKS: readonly CoachMark[] = [
     caption: "When you play, you'll see the time left here. It pauses while you sign. Marley warns you when time is short.",
   },
   {
+    target: 'marley',
+    title: 'Watch Marley',
+    caption: 'Marley shows the time too. Marley moves toward the bone as time passes. The closer Marley gets, the less time you have. When Marley reaches the bone, time is up!',
+  },
+  {
     target: 'sign',
     title: 'Sign your answer',
     caption: 'Tap here to open the camera and sign your answer in ASL. You can sign the word or fingerspell it.',
+  },
+  {
+    target: 'connect',
+    title: 'Wait for the red border',
+    caption: 'The camera needs a moment to connect to Sign-Speak, which reads your signing. Wait until you see a red border and the word "Live". Then start signing.',
+  },
+  {
+    target: 'read',
+    title: 'See what Sign-Speak reads',
+    caption: 'As you sign, words appear under the camera. They show what Sign-Speak thinks you signed. If they are wrong, tap Redo and sign again.',
   },
   {
     target: 'type',
@@ -51,7 +66,7 @@ export const COACH_MARKS: readonly CoachMark[] = [
 export const SIGN_STEP = {
   title: 'Now get ready to sign your word',
   caption: (letter: string, category: string) =>
-    `Tap Sign answer for "${category}" and sign one word that starts with ${letter}. Keep your hands and face in the picture.`,
+    `Tap Sign answer for "${category}" and sign one word that starts with ${letter}. Wait for the red border first. Keep your hands and face in the picture.`,
   /** After the last allowed attempt. */
   outOfTries: 'That was the last try for this walkthrough. In a real round you can keep trying, or type the answer.',
 };
@@ -78,6 +93,7 @@ export const DONE_STEP = {
 
 /** The demo round: an easy letter, three easy categories, the clock stopped. */
 export const DEMO_LETTER = 'B';
+export const DEMO_WORD = 'bear';
 export const DEMO_TIMER_SECONDS = 180;
 export const DEMO_CATEGORIES: readonly Category[] = [
   { id: 'learn-animal', text: 'An animal' },
