@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
@@ -179,6 +179,43 @@ export default function PlayScreen() {
     [react],
   );
 
+  // Android: the window does not shrink for the keyboard (edge-to-edge), so it covers the lower categories.
+  // The list gets that much room at its end, and the category being typed in (its name, the text field
+  // and the message under it) moves to the top. If that is too tall, the field and the message win.
+  // The list keeps its size: when a list shrinks, Android scrolls it by itself, to the wrong place.
+  const list = useRef<ScrollViewInstance>(null);
+  const rowTops = useRef<Record<string, number>>({});
+  const listHeight = useRef(0);
+  const typingIn = useRef<{ categoryId: string; bottom: number } | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const showTypingRow = useCallback(() => {
+    if (keyboardHeight === 0 || !typingIn.current) return;
+    const { categoryId, bottom } = typingIn.current;
+    const top = rowTops.current[categoryId];
+    if (top === undefined) return;
+    const room = listHeight.current - keyboardHeight;
+    list.current?.scrollTo({ y: Math.max(0, top - SPACE.sm, top + bottom - room), animated: true });
+  }, [keyboardHeight]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => setKeyboardHeight(event.endCoordinates.height));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  // Runs when the keyboard opens or changes height.
+  useEffect(showTypingRow, [showTypingRow]);
+  const onFocusInput = useCallback(
+    (categoryId: string, bottom: number) => {
+      typingIn.current = { categoryId, bottom };
+      // Moving to another text field while the keyboard is already open.
+      showTypingRow();
+    },
+    [showTypingRow],
+  );
+
   const signedIn = auth.status === 'signed-in';
   const refreshProfile = auth.refreshProfile;
   const requestHint = useCallback(
@@ -240,6 +277,7 @@ export default function PlayScreen() {
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <HillBackground />
+      {/* iOS only. Android makes room inside the list instead (keyboardHeight). */}
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={96}>
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
           <View style={styles.headerRow}>
@@ -288,26 +326,41 @@ export default function PlayScreen() {
         </View>
 
         {/* The round is over while Marley eats the bone, so nothing here can be pressed (a hint would still be spent). */}
-        <ScrollView pointerEvents={status === 'playing' ? 'auto' : 'none'} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={list}
+          onLayout={(event) => {
+            listHeight.current = event.nativeEvent.layout.height;
+          }}
+          // Android's own scroll to the text field would get in the way of showTypingRow.
+          scrollsChildToFocus={false}
+          pointerEvents={status === 'playing' ? 'auto' : 'none'}
+          contentContainerStyle={[styles.list, keyboardHeight > 0 && { paddingBottom: keyboardHeight + SPACE.lg }]}
+          keyboardShouldPersistTaps="handled">
           {round.categories.map((category, index) => (
-            <CategoryRow
+            <View
               key={category.id}
-              index={index}
-              category={category}
-              letter={round.letter}
-              answer={answers[category.id] ?? ''}
-              repeatOf={repeatOf(index)}
-              mode={inputModes[category.id] ?? 'keyboard'}
-              notice={notices[category.id]}
-              onChangeAnswer={setAnswer}
-              onChangeMode={onChangeMode}
-              onRequestSign={openSigning}
-              onCommit={onCommit}
-              onRequestHint={scoredDaily || multiplayer ? undefined : requestHint}
-              hintLabel={hintLabel}
-              hintBusy={hintFor === category.id}
-              hintDisabled={!canHint}
-            />
+              onLayout={(event) => {
+                rowTops.current[category.id] = event.nativeEvent.layout.y;
+              }}>
+              <CategoryRow
+                index={index}
+                category={category}
+                letter={round.letter}
+                answer={answers[category.id] ?? ''}
+                repeatOf={repeatOf(index)}
+                mode={inputModes[category.id] ?? 'keyboard'}
+                notice={notices[category.id]}
+                onChangeAnswer={setAnswer}
+                onChangeMode={onChangeMode}
+                onRequestSign={openSigning}
+                onFocusInput={onFocusInput}
+                onCommit={onCommit}
+                onRequestHint={scoredDaily || multiplayer ? undefined : requestHint}
+                hintLabel={hintLabel}
+                hintBusy={hintFor === category.id}
+                hintDisabled={!canHint}
+              />
+            </View>
           ))}
           <BoneStack>
             <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />

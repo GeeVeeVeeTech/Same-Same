@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { checkAnswer, type Category, type InputMode, type SheetStatus } from '@/game';
@@ -7,6 +7,9 @@ import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
 import { Button } from './Button';
 import { InputModeToggle } from './InputModeToggle';
 import { Text, TextInput } from './Text';
+
+/** Room for the one-line message under the text field. */
+const STATUS_ROOM = 40;
 
 interface CategoryRowProps {
   index: number;
@@ -21,6 +24,8 @@ interface CategoryRowProps {
   onChangeAnswer: (categoryId: string, text: string) => void;
   onChangeMode: (categoryId: string, mode: InputMode) => void;
   onRequestSign: (categoryId: string) => void;
+  /** Fired when the player starts typing in the text field. `bottom`: how far down the row the field and its message reach. */
+  onFocusInput?: (categoryId: string, bottom: number) => void;
   /** Fired when the player leaves the text field, with the answer's status. */
   onCommit?: (categoryId: string, status: SheetStatus) => void;
   /** Shows a Hint button when set. Pressing it asks for an example answer for this category. */
@@ -37,10 +42,11 @@ interface CategoryRowProps {
 
 function CategoryRowInner({
   index, category, letter, answer, repeatOf, mode, notice,
-  onChangeAnswer, onChangeMode, onRequestSign, onCommit, onRequestHint, hintLabel, hintBusy, hintDisabled, highlight,
+  onChangeAnswer, onChangeMode, onRequestSign, onFocusInput, onCommit, onRequestHint, hintLabel, hintBusy, hintDisabled, highlight,
 }: CategoryRowProps) {
   const { colors, stroke } = useTheme();
   const [focused, setFocused] = useState(false);
+  const fieldBottom = useRef(0);
   const focus = focused ? colors.focus : null;
   const checked = checkAnswer(answer, letter, category.id);
   const status: SheetStatus = checked === 'valid' && repeatOf ? 'repeated' : checked;
@@ -69,7 +75,13 @@ function CategoryRowInner({
         <TextInput
           value={answer}
           onChangeText={(text) => onChangeAnswer(category.id, text)}
-          onFocus={() => setFocused(true)}
+          onLayout={(event) => {
+            fieldBottom.current = event.nativeEvent.layout.y + event.nativeEvent.layout.height;
+          }}
+          onFocus={() => {
+            setFocused(true);
+            onFocusInput?.(category.id, fieldBottom.current + STATUS_ROOM);
+          }}
           onBlur={() => {
             setFocused(false);
             onCommit?.(category.id, status);
