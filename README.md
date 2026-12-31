@@ -698,7 +698,7 @@ Where Marley appears:
 
 #### Back buttons
 
-Every screen except the opening and Home has a back button in its header. Game Settings uses the phone's own. The others use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
+Every screen except the opening and Home has a back button in its header. They use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`, which also turns off the glass pill iOS 26 puts behind header buttons. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
 
 #### The background
 
