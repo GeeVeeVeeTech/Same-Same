@@ -718,7 +718,7 @@ Every picture of Marley is drawn by the same code as the opening (`src/opening/m
 python3 scripts/prepare-mascot.py
 ```
 
-The app icon is the picture `art/app-icon-source.jpg` (2048 px), resized to 1024 px for iOS (`assets/app-icon.png`). Android crops icons to a circle or other shape, so `assets/android-icon-foreground.png` has the logo and Marley smaller and closer to the middle, on the same teal as `backgroundColor` in `app.json`. The splash (`assets/splash.png`) is that layout in a ring. It is 188 dp wide on Android, which hides everything outside a 192 dp circle. The browser tab icon (`assets/favicon.png`) is a close crop of Marley, because the logo cannot be read that small.
+The app icon is the picture `art/app-icon-source.jpg` (2048 px), cropped in slightly to leave less space around the edges, at 1024 px for iOS (`assets/app-icon.png`). Android crops icons to a circle or other shape, so `assets/android-icon-foreground.png` has the logo and Marley smaller and closer to the middle, on the same teal as `backgroundColor` in `app.json`. The splash (`assets/splash.png`) is that layout in a ring. It is 188 dp wide on Android, which hides everything outside a 192 dp circle. The browser tab icon (`assets/favicon.png`) is a close crop of Marley, because the logo cannot be read that small.
 
 #### The opening (`src/opening`)
 
