@@ -722,7 +722,7 @@ The app icon is the picture `art/app-icon-source.jpg` (2048 px), cropped in slig
 
 #### The opening (`src/opening`)
 
-`Opening.tsx` covers the app from the root layout until Let’s go! is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
+`Opening.tsx` covers the app from the root layout until Let’s go! is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it. The splash screen stays for at least a second before it (`SPLASH_MS`) while the scene loads behind it, paused; Marley starts walking when the splash screen goes.
 
 `OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures, `bone.js` the bone behind the Let’s go! button (the same picture as `assets/buttons`), `fonts.js` the letters the scenes need, and `signs.js` her hand movements. A scene runs in its own web page on phones, so it cannot use the app's fonts or image files; that is why these are stored as data. With reduce motion on, the walk is left out.
 

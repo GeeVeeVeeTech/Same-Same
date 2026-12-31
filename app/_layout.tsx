@@ -2,7 +2,6 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { AuthProvider } from '@/auth';
@@ -16,6 +15,7 @@ import { useGameStore } from '@/store/gameStore';
 import { useNativeAppearance, useTheme } from '@/theme';
 
 // The splash screen stays up until the fonts are ready, so text does not change font on screen.
+// Then Opening hides it, once Marley's scene is loaded.
 void SplashScreen.preventAutoHideAsync();
 
 // Game Settings keeps the phone's own back button.
@@ -31,9 +31,6 @@ export default function RootLayout() {
   const [loaded, error] = useFonts(FONT_FILES);
   // If a font cannot be loaded, the app opens with the system font. Web does not wait.
   const ready = loaded || error !== null || Platform.OS === 'web';
-  useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
   if (!ready) return null;
   return (
     <AuthProvider>
