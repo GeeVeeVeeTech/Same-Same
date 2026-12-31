@@ -690,7 +690,7 @@ Where Marley appears:
 - **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Let’s go! button, then holds her arms open, palms up. Let’s go! uncovers Home. See below.
 - **Home:** looking over the Play bone with her paws on it, both tilted a little, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
-- **Play:** 56 dp, docked beside the timer.
+- **Play:** 60 dp, in the header under the letter and the timer. As time passes she slides slowly from under the letter to a bone at the end of the line, as a still picture (`src/components/BoneTimer.tsx`). When time runs out she jumps on it and eats it, which takes 1.3 seconds (`EAT_MS`), and then the round ends as usual. Finish round and reduce motion skip that. She stands still while the clock is paused. How to play shows the same header.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
 - **End of a round:** full screen over Results, once per round. She signs "Congratulations" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try" below that. About 5 seconds. Tap to skip.
 - **Results:** large, by score.

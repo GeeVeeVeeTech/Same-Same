@@ -7,7 +7,8 @@ import { AslCapture } from '@/components/AslCapture';
 import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
 import { HillBackground } from '@/components/HillBackground';
-import { Mascot, mascotForPlay } from '@/components/Mascot';
+import { BoneTimer } from '@/components/BoneTimer';
+import { mascotForPlay } from '@/components/Mascot';
 import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
 import { DIDNT_CATCH_THAT } from '@/game';
@@ -172,17 +173,26 @@ export default function LearnScreen() {
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <HillBackground />
       <ScrollView ref={scroll} contentContainerStyle={styles.demo} keyboardShouldPersistTaps="handled">
-        {/* The same header as the play screen: letter, Marley, timer. */}
+        {/* The same header as the play screen: letter, timer, and Marley's walk to the bone. */}
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
-          <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
-            <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
-              <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
-            </View>
-          </Spot>
-          <Spot lit={target === 'timer'} dim={coaching && target !== 'timer'} style={styles.dock}>
-            <Mascot state={mascotForPlay({ recognizing: false, reaction, remainingSeconds: remaining })} size={56} animated />
-            <Timer remainingSeconds={remaining} paused={!explaining} />
-          </Spot>
+          <View style={styles.headerRow}>
+            <Spot lit={target === 'letter'} dim={coaching && target !== 'letter'}>
+              <View accessible accessibilityLabel={`Round letter ${DEMO_LETTER}`} style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
+                <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{DEMO_LETTER}</Text>
+              </View>
+            </Spot>
+            <Spot lit={target === 'timer'} dim={coaching && target !== 'timer'}>
+              <Timer remainingSeconds={remaining} paused={!explaining} />
+            </Spot>
+          </View>
+          <View style={coaching && target !== 'timer' ? styles.dim : null}>
+            <BoneTimer
+              totalSeconds={DEMO_TIMER_SECONDS}
+              remainingSeconds={remaining}
+              eating={remaining <= 0 && !reduceMotion}
+              mascot={mascotForPlay({ recognizing: false, reaction, remainingSeconds: remaining })}
+            />
+          </View>
         </View>
 
         <Spot
@@ -301,8 +311,8 @@ export default function LearnScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   demo: { paddingBottom: SPACE.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACE.md },
-  dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  header: { padding: SPACE.md, gap: SPACE.sm },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { margin: SPACE.sm, gap: SPACE.md },

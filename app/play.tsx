@@ -5,12 +5,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
+import { BoneTimer, EAT_MS } from '@/components/BoneTimer';
 import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
 import { useForfeitRound } from '@/components/HeaderBack';
 import { HillBackground } from '@/components/HillBackground';
 import {
-  Mascot,
   REACTION_MS,
   mascotForPlay,
   reactionForAnswer,
@@ -22,6 +22,7 @@ import { Timer } from '@/components/Timer';
 import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { hintFailureText, spendHint } from '@/services/hints';
 import { useGameStore } from '@/store/gameStore';
@@ -50,12 +51,21 @@ export default function PlayScreen() {
   // Multiplayer rounds (pass and play, turn-based matches): no hints, and they end somewhere other than Results.
   const mode = useGameStore((s) => s.mode);
   const matchId = useGameStore((s) => s.matchId);
-  const passPlayer = useGameStore((s) => (s.mode === 'pass' && s.passGame ? (s.passGame.players[s.passGame.turn]?.name ?? null) : null));
+  // Read once: the turn moves to the next player as soon as time is up, while this screen still shows.
+  const [passPlayer] = useState(() => {
+    const s = useGameStore.getState();
+    return s.mode === 'pass' && s.passGame ? (s.passGame.players[s.passGame.turn]?.name ?? null) : null;
+  });
   const multiplayer = mode === 'pass' || mode === 'match';
   const auth = useAuth();
 
   // Opened with no round in play (e.g. a reload on web): go home.
   const [missingAtMount] = useState(() => !round || status !== 'playing');
+
+  // When time runs out, Marley eats the bone before the app moves on. With reduce motion on it moves on at once.
+  const finishReason = useGameStore((s) => s.finishReason);
+  const reduceMotion = useReduceMotion();
+  const eating = status === 'finished' && finishReason === 'time-up' && !reduceMotion && !missingAtMount;
 
   const [signingFor, setSigningFor] = useState<string | null>(null);
   const [notices, setNotices] = useState<Record<string, string>>({});
@@ -107,10 +117,15 @@ export default function PlayScreen() {
   // the next handoff in pass and play, or the match, which sends the answers.
   useEffect(() => {
     if (status !== 'finished') return;
-    if (mode === 'pass') router.replace('/pass');
-    else if (mode === 'match' && matchId) router.replace({ pathname: '/match', params: { id: matchId } });
-    else router.replace('/results');
-  }, [status, mode, matchId, router]);
+    const leave = () => {
+      if (mode === 'pass') router.replace('/pass');
+      else if (mode === 'match' && matchId) router.replace({ pathname: '/match', params: { id: matchId } });
+      else router.replace('/results');
+    };
+    if (!eating) return leave();
+    const timer = setTimeout(leave, EAT_MS);
+    return () => clearTimeout(timer);
+  }, [status, eating, mode, matchId, router]);
 
   // Android's own back button does the same as the one in the header: it asks, then forfeits.
   useFocusEffect(
@@ -219,12 +234,15 @@ export default function PlayScreen() {
               style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
               <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{round.letter}</Text>
             </View>
-            {/* Marley is docked beside the timer, never over the answers. */}
-            <View style={styles.dock}>
-              <Mascot state={mascotForPlay({ recognizing, reaction, remainingSeconds: remaining })} size={56} animated />
-              <Timer remainingSeconds={remaining} paused={signingFor !== null} />
-            </View>
+            <Timer remainingSeconds={remaining} paused={signingFor !== null} />
           </View>
+          {/* Marley walks to the bone as time passes. She stays in the header, never over the answers. */}
+          <BoneTimer
+            totalSeconds={round.timerSeconds}
+            remainingSeconds={remaining}
+            eating={eating}
+            mascot={mascotForPlay({ recognizing, reaction, remainingSeconds: remaining })}
+          />
           {passPlayer ? (
             <Text accessibilityRole="header" style={[styles.turn, { color: colors.text }]}>
               {passPlayer}&apos;s turn
@@ -254,7 +272,8 @@ export default function PlayScreen() {
           ) : null}
         </View>
 
-        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        {/* The round is over while Marley eats the bone, so nothing here can be pressed (a hint would still be spent). */}
+        <ScrollView pointerEvents={status === 'playing' ? 'auto' : 'none'} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
           {round.categories.map((category, index) => (
             <CategoryRow
               key={category.id}
@@ -329,7 +348,6 @@ const styles = StyleSheet.create({
   streak: { borderRadius: RADIUS, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, alignSelf: 'flex-start' },
   streakText: { fontSize: 17, fontWeight: '800' },
   turn: { fontSize: 20, fontWeight: '800' },
-  dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { padding: SPACE.md, gap: SPACE.md, width: '100%', maxWidth: 640, alignSelf: 'center' },
