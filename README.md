@@ -664,7 +664,7 @@ Things Sign-Speak's docs do not specify for clip upload, where the app makes its
   - A `hint` on the request says the signer is giving a one or two word answer starting with the round letter, possibly fingerspelled, and asks for only those words.
   - The returned text is cleaned before it is used: punctuation is removed, fingerspelled letters are joined, and leading articles are dropped. One or two words are accepted as the answer. From a longer phrase, the answer is the single word that starts with the round letter. If there is no such word, or more than one, it is a failed read and the player is asked to sign again.
 
-Both clients have been tested against scripted responses that follow the documented shapes. The realtime client had **not** been run against the live API or on a device when this was written.
+Both clients have been tested against scripted responses that follow the documented shapes. These tests do not call the live API.
 
 ### ASL input (`AslCapture`)
 
@@ -685,7 +685,7 @@ Both clients have been tested against scripted responses that follow the documen
 | Camera permission denied | Sleepy Marley, an explanation, **Allow camera** or **Try again**, **Open Settings**, and **Type instead** |
 | App sent to the background while signing | The session is closed and the camera released. On return: a note and **Start signing** |
 | Network failure, timeout, API error | Sleepy Marley, a plain-language message, **Try again**, and **Type this answer instead** |
-| Low confidence | The answer is still submitted, with a note on that category's row to check it or sign again; Marley shows `retry` |
+| Low confidence | Nothing is submitted. The player sees "Didn't catch that" with **Try again** and **Type instead**; Marley shows `retry` |
 | No camera recording (web, clip upload only) | Sleepy Marley, a message and **Type instead**. Realtime works on web. |
 
 When an answer falls back to typing because of a failure, the reason is shown on that category's row.
@@ -753,7 +753,7 @@ The app icon is the picture `art/app-icon-source.jpg` (2048 px), cropped in slig
 
 **Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). About plays `thanks` when it opens, and again on a tap. The pop-up at the end of a round plays `time`. Results plays `congrats` or `niceTry`. No screen uses `good` yet. `congrats` and `niceTry` are also recorded from videos of someone signing them (`congratsMotion.js`, `niceTryMotion.js`). `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
 
-The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is used only to recognize the player's own signing.
+While it runs, the app uses Sign-Speak only to recognize the player's own signing. It does not call the sign generation API. That API was used during development: the hand movements for `time`, `good` and most of `thanks` were tracked from clips it generated. The clips themselves are not in the app.
 
 ### Accessibility
 
@@ -772,6 +772,6 @@ The audience includes Deaf and hard-of-hearing players. The app has no audio cue
 - **Invites, friends and rematches.** Opponents are random only.
 - **Answers that fit the category.** Made-up words are refused, but nothing checks that a real word fits its category. Options: word lists per category, or player voting.
 - **Harden the proxy.** The shared app token is readable from the app, and the rate limit is per server instance. Add per-user sign-in or App Attest / Play Integrity, and a shared rate-limit store.
-- **Test realtime against the live Sign-Speak API** on real iOS and Android devices and on web. Tune the confidence threshold and check fingerspelling. Then remove the clip-upload path (the `sign/translations` proxy routes, `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` and the clip code in `AslCapture.tsx`) in its own commit.
+- **Test realtime signing widely** on a range of iOS and Android devices and browsers. Tune the confidence threshold and check fingerspelling. Then remove the clip-upload path (the `sign/translations` proxy routes, `EXPO_PUBLIC_SIGN_SPEAK_CLIP_UPLOAD` and the clip code in `AslCapture.tsx`) in its own commit.
 - **Realtime concurrency.** Sign-Speak allows 2 live sessions per account by default. Ask for more before multiplayer.
 - **Pause abuse.** The timer is paused for as long as the signing screen is open, so a player could open it just to stop the clock. Consider pausing only while recording and recognizing, or capping the pause.
