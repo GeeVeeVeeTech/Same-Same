@@ -13,7 +13,7 @@ import { rankText } from '@/daily/text';
 import { answerSource, liveStreak } from '@/game';
 import { dailyAnswersFrom, submitDaily } from '@/services/daily';
 import { useGameStore } from '@/store/gameStore';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 export default function ResultsScreen() {
   const router = useRouter();
@@ -222,5 +222,5 @@ const styles = StyleSheet.create({
   itemText: { flex: 1 },
   category: { fontSize: 15, fontWeight: '600' },
   answer: { fontSize: 20, fontWeight: '700' },
-  detail: { fontSize: 15, fontWeight: '700', maxWidth: 120, textAlign: 'right' },
+  detail: { fontSize: 15, fontWeight: '700', maxWidth: scaled(120), textAlign: 'right' },
 });

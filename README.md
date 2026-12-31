@@ -16,7 +16,7 @@ Marley is Jesse's fawn Akita.
 | - | - |
 | Run the app on your machine | [Setup](#setup), [Environment](#environment) |
 | Understand or deploy the Sign-Speak proxy | [Why there is a proxy](#why-there-is-a-proxy), [The proxy](#the-proxy), [Deploying the proxy](#deploying-the-proxy-eas-hosting) |
-| Learn how a feature works and how to set it up | [Learn to play](#learn-to-play-first-run-onboarding), [Accounts](#accounts-supabase), [Daily Letter](#daily-letter), [Hints](#hints), [Buying hints](#buying-hints), [Real words](#real-words), [Multiplayer](#multiplayer) |
+| Learn how a feature works and how to set it up | [Learn to play](#learn-to-play-first-run-onboarding), [Accounts](#accounts-supabase), [Daily Letter](#daily-letter), [Hints](#hints), [Buying hints](#buying-hints), [Real words](#real-words), [Multiplayer](#multiplayer), [Tablets](#tablets) |
 | Find your way around the code | [Architecture](#architecture) |
 | See what is left to do | [Next steps](#next-steps) |
 
@@ -561,6 +561,14 @@ Setup, after the migration above:
 - **Two queues share the players.** Someone waiting for a 1v1 and someone waiting for a group are never matched with each other.
 - **A deleted account leaves its matches.** The player's seat and answers go with the account; a finished match keeps the other players' stored scores.
 
+## Tablets
+
+On a tablet everything is drawn larger: text, buttons, Marley and the width of the page. A screen whose short side is 600 dp or more counts as a tablet. The scale runs from 1 up to 1.5 on a 13-inch iPad, and is set once when the app starts (`UI_SCALE` in `src/theme.ts`). Phones are not changed.
+
+- Sizes in a style go through `scaled()` or the theme's `SPACE`, `RADIUS`, `TOUCH` and `CONTENT_WIDTH`. Font sizes are scaled inside `Text` and `TextInput`.
+- The scale does not follow the window afterwards. An iPad app shrunk into Split View after it has started keeps the large sizes.
+- Web stays at phone size. Set `EXPO_PUBLIC_UI_SCALE` (for example `1.47`) before `npx expo start --web` to see a tablet layout in a browser. The store screenshots in `store/screenshots/` were made this way.
+
 ## Architecture
 
 ```
@@ -600,7 +608,7 @@ supabase/functions/       The Daily Letter day-end job
 assets/                   Pictures and fonts bundled into the app
 art/                      Full-size originals (not bundled)
 scripts/                  Make the bundled pictures from the originals
-store/                    App Store screenshots
+store/                    App Store and Google Play screenshots
 ```
 
 ### Game logic (`src/game`)

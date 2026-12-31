@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { Category } from '@/game';
 import { answerOutcome, placeText, pointsLabel, winnerText, type ResultPlayer } from '@/multiplayer/text';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 import { Mascot } from './Mascot';
 import { Heading } from './Screen';
@@ -111,5 +111,5 @@ const styles = StyleSheet.create({
   answerText: { flex: 1 },
   who: { fontSize: 15, fontWeight: '700' },
   answer: { fontSize: 19, fontWeight: '600' },
-  outcome: { fontSize: 15, fontWeight: '800', maxWidth: 140, textAlign: 'right' },
+  outcome: { fontSize: 15, fontWeight: '800', maxWidth: scaled(140), textAlign: 'right' },
 });

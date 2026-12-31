@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { BoneStack, Button } from '@/components/Button';
@@ -12,16 +12,20 @@ import { TAGLINE } from '@/credits';
 import { useLearnGate } from '@/learn/useLearnGate';
 import { useOpening } from '@/opening/Opening';
 import { useGameStore } from '@/store/gameStore';
-import { SPACE, useTheme } from '@/theme';
+import { SPACE, UI_SCALE, scaled, useTheme } from '@/theme';
 
 /** From the top of the big Play bone to the top edge of its shaft, where Marley's paws rest. */
-const BONE_EDGE = 12.5;
+const BONE_EDGE = 12.5 * UI_SCALE;
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const prepareRound = useGameStore((s) => s.prepareRound);
   const auth = useAuth();
+  // On a tablet the bones are large, so the logo and Marley take what height is left and the whole menu fits upright.
+  const { height } = useWindowDimensions();
+  const logoFit = UI_SCALE === 1 ? null : { maxWidth: Math.min(scaled(420), height * 0.3) };
+  const marleyFit = UI_SCALE === 1 ? null : { maxWidth: Math.min(scaled(340), height * 0.21) };
 
   // Each launch, once Marley's opening is over: offer sign-in to a player who is signed out.
   // Only a launch that showed the opening gets it, and only once; "Not now" closes it until the next launch.
@@ -51,7 +55,7 @@ export default function HomeScreen() {
     <Screen headerless>
       <View style={styles.menu}>
         <View style={styles.top}>
-          <View accessible accessibilityRole="header" accessibilityLabel="Same-Same" style={styles.logo}>
+          <View accessible accessibilityRole="header" accessibilityLabel="Same-Same" style={[styles.logo, logoFit]}>
             <Image source={require('../assets/logo.png')} fadeDuration={0} resizeMode="contain" style={styles.picture} />
           </View>
           <Text font="banner" style={[styles.tagline, { color: colors.text }]}>{TAGLINE}</Text>
@@ -64,7 +68,7 @@ export default function HomeScreen() {
               accessible
               accessibilityRole="image"
               accessibilityLabel={MASCOT_LABELS.idle}
-              style={styles.marley}>
+              style={[styles.marley, marleyFit]}>
               <View style={styles.marleyPicture}>
                 <Image source={MENU_MARLEY} fadeDuration={0} style={styles.picture} />
               </View>
@@ -112,7 +116,7 @@ const styles = StyleSheet.create({
   // On a tall screen the logo moves up and the bones move down.
   menu: { flexGrow: 1, justifyContent: 'space-evenly', gap: SPACE.sm },
   top: { alignItems: 'center', gap: SPACE.xs },
-  logo: { width: '88%', maxWidth: 420, aspectRatio: 1002 / 260 },
+  logo: { width: '88%', maxWidth: scaled(420), aspectRatio: 1002 / 260 },
   tagline: { fontSize: 22, textAlign: 'center' },
   // The margin keeps the lower end of the tilted bone off the bone below.
   tilted: { transform: [{ rotate: '-2deg' }], transformOrigin: 'bottom', marginBottom: 5 },
@@ -120,7 +124,7 @@ const styles = StyleSheet.create({
   marley: {
     alignSelf: 'center',
     width: '74%',
-    maxWidth: 340,
+    maxWidth: scaled(340),
     aspectRatio: 1 / (MENU_MARLEY_HEIGHT - MENU_MARLEY_PAWS),
     marginBottom: -BONE_EDGE,
     zIndex: 1,

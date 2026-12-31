@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { scaled } from '@/theme';
 
 import { MASCOT_IMAGES } from './mascotImages';
 import { MASCOT_LABELS, type MascotState } from './mascotState';
@@ -22,7 +23,7 @@ export { MENU_MARLEY, MENU_MARLEY_HEIGHT, MENU_MARLEY_PAWS } from './menuArt';
 
 interface MascotProps {
   state: MascotState;
-  /** Width and height in dp. */
+  /** Width and height in dp on a phone. Larger on a tablet. */
   size?: number;
   /** Bob, bounce, shake and pulse. Off, or with OS reduce-motion on, the image just swaps. */
   animated?: boolean;
@@ -35,7 +36,8 @@ const CROSSFADE_MS = 150;
  * Marley, the mascot: one illustration per state.
  * Motion per state: idle bobs slowly, success bounces, retry shakes, alert pulses.
  */
-export function Mascot({ state, size = 96, animated = false, style }: MascotProps) {
+export function Mascot({ state, size: phoneSize = 96, animated = false, style }: MascotProps) {
+  const size = scaled(phoneSize);
   const reduceMotion = useReduceMotion();
   const moving = animated && !reduceMotion;
 

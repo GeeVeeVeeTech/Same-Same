@@ -4,7 +4,7 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { confirm } from '@/confirm';
 import { useGameStore, type GameMode } from '@/store/gameStore';
-import { SPACE, TOUCH, useTheme } from '@/theme';
+import { SPACE, TOUCH, scaled, useTheme } from '@/theme';
 
 import { Text } from './Text';
 
@@ -68,7 +68,7 @@ export function HeaderLeaveResults() {
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 44, minWidth: TOUCH, justifyContent: 'center', paddingHorizontal: SPACE.sm, marginRight: SPACE.sm },
+  button: { minHeight: scaled(44), minWidth: TOUCH, justifyContent: 'center', paddingHorizontal: SPACE.sm, marginRight: SPACE.sm },
   label: { fontSize: 18, fontWeight: '700' },
   pressed: { opacity: 0.6 },
 });

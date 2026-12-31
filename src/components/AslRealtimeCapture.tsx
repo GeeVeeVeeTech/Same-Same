@@ -18,7 +18,7 @@ import {
   type TranscriptView,
 } from '@/services';
 import { openCamera, rtc, stopCamera } from '@/services/webrtc';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { CONTENT_WIDTH, RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 import type { AslCaptureProps } from './AslCapture';
 import { BoneStack, Button } from './Button';
@@ -376,14 +376,14 @@ export function AslRealtimeBody({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: SPACE.lg, gap: SPACE.md },
+  content: { padding: SPACE.lg, gap: SPACE.md, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md },
   titles: { flex: 1 },
   title: { fontSize: 24, fontWeight: '800' },
   sub: { fontSize: 16 },
   body: { fontSize: 18, lineHeight: 26 },
   unclearTitle: { fontSize: 24, fontWeight: '800' },
-  cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: 380, alignSelf: 'center' },
+  cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: scaled(380), alignSelf: 'center' },
   badge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
   badgeText: { fontSize: 16, fontWeight: '800' },
   box: { borderRadius: RADIUS, padding: SPACE.md, gap: SPACE.md },

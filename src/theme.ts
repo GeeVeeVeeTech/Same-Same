@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Appearance, Platform, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Appearance, Dimensions, Platform, useColorScheme } from 'react-native';
 
 import { showsDark } from '@/appearance';
 import { useGameStore } from '@/store/gameStore';
@@ -67,10 +67,35 @@ const darkHigh: Palette = {
  */
 export const HILL_WASH = { light: 0.57, dark: 0.77 };
 
+/** A screen whose short side is at least this many dp is a tablet. */
+const TABLET_SHORT_SIDE = 600;
+
+/**
+ * How much larger than on a phone everything is drawn: 1 on phones, up to 1.5 on the largest tablets.
+ * Read once, when the app starts. Web stays at 1 unless EXPO_PUBLIC_UI_SCALE is set, which is how
+ * the tablet screenshots for the stores are taken in a browser.
+ */
+function uiScale(): number {
+  const limit = (n: number) => Math.min(1.5, Math.max(1, Math.round(n * 100) / 100));
+  if (Platform.OS === 'web') return limit(Number(process.env.EXPO_PUBLIC_UI_SCALE) || 1);
+  const { width, height } = Dimensions.get('window');
+  const short = Math.min(width, height);
+  return short >= TABLET_SHORT_SIDE ? limit(short / 700) : 1;
+}
+
+export const UI_SCALE = uiScale();
+
+/** A size in dp, made larger on a tablet. Fonts in Text and TextInput are scaled for you. */
+export function scaled(size: number): number {
+  return UI_SCALE === 1 ? size : Math.round(size * UI_SCALE);
+}
+
 /** Minimum touch target, in dp. Above the 44pt (iOS) and 48dp (Android) guidelines. */
-export const TOUCH = 52;
-export const RADIUS = 14;
-export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+export const TOUCH = scaled(52);
+export const RADIUS = scaled(14);
+export const SPACE = { xs: scaled(4), sm: scaled(8), md: scaled(12), lg: scaled(16), xl: scaled(24), xxl: scaled(32) };
+/** The widest a column of content gets. Wider screens centre it. */
+export const CONTENT_WIDTH = scaled(640);
 
 function useSystemHighContrast(): boolean {
   const [enabled, setEnabled] = useState(false);

@@ -4,17 +4,21 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepe
 
 import { boneProgress } from '@/game/boneProgress';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { useTheme } from '@/theme';
+import { scaled, useTheme } from '@/theme';
 
 import { BoneArt } from './BoneArt';
 import { Mascot, type MascotState } from './Mascot';
 
-const MARLEY = 60;
-const BONE = { width: 52, height: 26 };
+/** Marley's size before tablet scaling, which Mascot applies itself. */
+const MARLEY_SIZE = 60;
+const MARLEY = scaled(MARLEY_SIZE);
+const BONE = { width: scaled(52), height: scaled(26) };
 /** Marley starts centred under the round letter (72 wide). */
-const START = 6;
+const START = scaled(6);
 /** How long Marley takes to jump, eat the bone and chew. Play waits this long before the "Time's up!" pop-up. */
 export const EAT_MS = 1300;
+const JUMP = -scaled(18);
+const LIFT = -scaled(13);
 
 interface BoneTimerProps {
   totalSeconds: number;
@@ -75,18 +79,18 @@ export function BoneTimer({ totalSeconds, remainingSeconds, tickMs = 1000, eatin
 
   const boneLeft = width - BONE.width;
   // Marley's picture has empty space at its sides, so it may overlap the bone's box a little.
-  const travel = Math.max(0, boneLeft - MARLEY + 6 - START);
+  const travel = Math.max(0, boneLeft - MARLEY + scaled(6) - START);
   const over = boneLeft + BONE.width / 2 - MARLEY / 2 - (START + travel);
   const marleyStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: START + along.value * travel + pounce.value * over },
-      { translateY: -18 * jump.value },
+      { translateY: JUMP * jump.value },
       { scaleY: chew.value },
     ],
   }));
   const boneStyle = useAnimatedStyle(() => ({
     opacity: gone.value < 0.95 ? 1 : 0,
-    transform: [{ translateY: -13 * lifted.value }, { scale: (1 - 0.4 * lifted.value) * (1 - 0.8 * gone.value) }],
+    transform: [{ translateY: LIFT * lifted.value }, { scale: (1 - 0.4 * lifted.value) * (1 - 0.8 * gone.value) }],
   }));
 
   return (
@@ -95,7 +99,7 @@ export function BoneTimer({ totalSeconds, remainingSeconds, tickMs = 1000, eatin
       {width > 0 ? (
         <>
           <Animated.View style={[styles.marley, marleyStyle]}>
-            <Mascot state={eating ? 'success' : mascot} size={MARLEY} />
+            <Mascot state={eating ? 'success' : mascot} size={MARLEY_SIZE} />
           </Animated.View>
           <Animated.View
             aria-hidden

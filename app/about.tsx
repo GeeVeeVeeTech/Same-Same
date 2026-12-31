@@ -6,7 +6,7 @@ import { Body, Heading, Screen } from '@/components/Screen';
 import { CREDITS, TAGLINE } from '@/credits';
 import { MarleyLine } from '@/opening/MarleyLine';
 import { LINES } from '@/opening/lines';
-import { SPACE } from '@/theme';
+import { SPACE, scaled } from '@/theme';
 
 export default function AboutScreen() {
   // A new key starts her signing again.
@@ -70,10 +70,10 @@ export default function AboutScreen() {
 
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.lg },
-  marley: { alignSelf: 'stretch', height: 300 },
+  marley: { alignSelf: 'stretch', height: scaled(300) },
   fill: { flex: 1 },
   caption: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
-  logo: { width: '88%', maxWidth: 420, aspectRatio: 1002 / 260 },
+  logo: { width: '88%', maxWidth: scaled(420), aspectRatio: 1002 / 260 },
   picture: { width: '100%', height: '100%' },
   section: { gap: SPACE.xs },
 });

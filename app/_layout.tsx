@@ -12,11 +12,14 @@ import { useMatchNotifications } from '@/hooks/useMatchNotifications';
 import { fontFor } from '@/fonts';
 import { Opening } from '@/opening/Opening';
 import { useGameStore } from '@/store/gameStore';
-import { useNativeAppearance, useTheme } from '@/theme';
+import { UI_SCALE, scaled, useNativeAppearance, useTheme } from '@/theme';
 
 // The splash screen stays up until the fonts are ready, so text does not change font on screen.
 // Then Opening hides it, once Marley's scene is loaded.
 void SplashScreen.preventAutoHideAsync();
+
+/** The header title is the system's own text, so a tablet's larger size is set here. iOS's is 17 on a phone, Android's 20. */
+const TABLET_TITLE = UI_SCALE === 1 ? null : { fontSize: scaled(Platform.OS === 'ios' ? 17 : 20) };
 
 const back = headerLeft(<HeaderBack />);
 const forfeit = headerLeft(<HeaderForfeit />);
@@ -50,7 +53,7 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: colors.panel },
             headerTintColor: colors.text,
-            headerTitleStyle: { fontFamily: fontFor('banner', easyRead), fontWeight: 'normal' },
+            headerTitleStyle: { fontFamily: fontFor('banner', easyRead), fontWeight: 'normal', ...TABLET_TITLE },
             contentStyle: { backgroundColor: colors.background },
           }}>
           <Stack.Screen name="index" options={{ title: 'Same-Same', headerShown: false }} />

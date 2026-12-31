@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MarleyLine } from '@/opening/MarleyLine';
 import { LINES } from '@/opening/lines';
-import { SPACE, useTheme } from '@/theme';
+import { SPACE, scaled, useTheme } from '@/theme';
 
 import { mascotForScore } from './Mascot';
 import { Text } from './Text';
@@ -33,6 +33,6 @@ export function ScoreMarley({ total, max }: { total: number; max: number }) {
 
 const styles = StyleSheet.create({
   box: { alignSelf: 'stretch', gap: SPACE.xs },
-  marley: { height: 280 },
+  marley: { height: scaled(280) },
   words: { fontSize: 26, textAlign: 'center' },
 });

@@ -12,7 +12,7 @@ import {
   type MintClientSecret,
   type SignSpeakService,
 } from '@/services';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { CONTENT_WIDTH, RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 import { BoneStack, Button } from './Button';
 import { AslRealtimeBody } from './AslRealtimeCapture';
@@ -388,7 +388,7 @@ function AslCaptureBody({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: SPACE.lg, gap: SPACE.md },
+  content: { padding: SPACE.lg, gap: SPACE.md, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md },
   titles: { flex: 1 },
   title: { fontSize: 24, fontWeight: '800' },
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   statusLabel: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   statusText: { fontSize: 22, fontWeight: '800', marginBottom: SPACE.xs },
   statusStep: { fontSize: 17, fontWeight: '600' },
-  cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: 380, alignSelf: 'center' },
+  cameraFrame: { borderRadius: RADIUS, overflow: 'hidden', aspectRatio: 3 / 4, width: '100%', maxHeight: scaled(380), alignSelf: 'center' },
   camera: { flex: 1 },
   recBadge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
   recText: { fontSize: 16, fontWeight: '800' },

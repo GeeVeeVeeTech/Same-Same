@@ -27,7 +27,7 @@ import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { hintFailureText, spendHint } from '@/services/hints';
 import { useGameStore } from '@/store/gameStore';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { CONTENT_WIDTH, RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 const WARNING_SHOWN_MS = 6000;
 
@@ -280,6 +280,7 @@ export default function PlayScreen() {
       {/* iOS only. Android makes room inside the list instead (keyboardHeight). */}
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={96}>
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
+         <View style={styles.headerColumn}>
           <View style={styles.headerRow}>
             <View
               accessible
@@ -323,6 +324,7 @@ export default function PlayScreen() {
               </Text>
             </View>
           ) : null}
+         </View>
         </View>
 
         {/* The round is over while Marley eats the bone, so nothing here can be pressed (a hint would still be spent). */}
@@ -411,14 +413,16 @@ export default function PlayScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { padding: SPACE.md, gap: SPACE.sm },
+  header: { padding: SPACE.md },
+  // The same column as the answers below.
+  headerColumn: { gap: SPACE.sm, width: '100%', maxWidth: CONTENT_WIDTH - 2 * SPACE.md, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   warning: { borderRadius: RADIUS, borderWidth: 3, padding: SPACE.md, alignItems: 'center' },
   warningText: { fontSize: 20, fontWeight: '800' },
   streak: { borderRadius: RADIUS, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, alignSelf: 'flex-start' },
   streakText: { fontSize: 17, fontWeight: '800' },
   turn: { fontSize: 20, fontWeight: '800' },
-  letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
+  letterBadge: { width: scaled(72), height: scaled(72), borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
-  list: { padding: SPACE.md, gap: SPACE.md, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  list: { padding: SPACE.md, gap: SPACE.md, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
 });

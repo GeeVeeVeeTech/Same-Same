@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
+import { RADIUS, SPACE, TOUCH, scaled, useTheme } from '@/theme';
 
 import { BoneArt } from './BoneArt';
 import { Text } from './Text';
@@ -92,11 +92,11 @@ const styles = StyleSheet.create({
   stack: { alignSelf: 'stretch' },
   // The small overlap makes stacked bones share one outline where they touch.
   // The padding keeps text on the bone's shaft, inside its outline and between its knobs.
-  bone: { alignSelf: 'stretch', minHeight: 76, marginVertical: -1.5, paddingHorizontal: 36, paddingVertical: 17, alignItems: 'center', justifyContent: 'center' },
+  bone: { alignSelf: 'stretch', minHeight: scaled(76), marginVertical: -1.5, paddingHorizontal: scaled(36), paddingVertical: scaled(17), alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   // Baloo 2 is a tall font. This keeps two lines together on the shaft.
   boneLabel: { fontSize: 24, lineHeight: 32 },
-  bigBone: { minHeight: 106, paddingHorizontal: 50, paddingVertical: 24 },
+  bigBone: { minHeight: scaled(106), paddingHorizontal: scaled(50), paddingVertical: scaled(24) },
   bigLabel: { fontSize: 38, lineHeight: 48 },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.45 },

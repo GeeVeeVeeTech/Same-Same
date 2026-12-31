@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { SPACE, TOUCH, useTheme } from '@/theme';
+import { SPACE, TOUCH, scaled, useTheme } from '@/theme';
 
 import { Text } from './Text';
 
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
   text: { flex: 1 },
   label: { fontSize: 18, fontWeight: '700' },
   detail: { fontSize: 15 },
-  track: { flexDirection: 'row', alignItems: 'center', width: 64, height: 36, borderRadius: 18, paddingHorizontal: 3 },
-  knob: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  track: { flexDirection: 'row', alignItems: 'center', width: scaled(64), height: scaled(36), borderRadius: scaled(18), paddingHorizontal: scaled(3) },
+  knob: { width: scaled(24), height: scaled(24), borderRadius: scaled(12), alignItems: 'center', justifyContent: 'center' },
   check: { fontSize: 16, lineHeight: 20, fontWeight: '900' },
 });

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { formatTime, spokenTime, timerPhase } from '@/game';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 import { Text } from './Text';
 
@@ -44,8 +44,8 @@ export function Timer({ remainingSeconds, compact, paused }: TimerProps) {
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: RADIUS, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, alignItems: 'center', minWidth: 116 },
-  compact: { minWidth: 96, paddingHorizontal: SPACE.md, paddingVertical: SPACE.xs },
+  box: { borderRadius: RADIUS, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, alignItems: 'center', minWidth: scaled(116) },
+  compact: { minWidth: scaled(96), paddingHorizontal: SPACE.md, paddingVertical: SPACE.xs },
   label: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   time: { fontSize: 34, fontWeight: '800', fontVariant: ['tabular-nums'] },
   timeCompact: { fontSize: 26 },

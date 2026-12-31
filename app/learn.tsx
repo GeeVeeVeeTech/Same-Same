@@ -30,7 +30,7 @@ import { DemoCamera } from '@/learn/DemoCamera';
 import { useCompleteLearn } from '@/learn/useLearnGate';
 import { INITIAL_WALK, WALK_STEP_COUNT, canRetry, canSign, stepNumber, walkReducer } from '@/learn/walkthrough';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { CONTENT_WIDTH, RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 /** The demo clock runs from here to 0:00 on the "time runs out" step. */
 const RUN_DOWN_FROM_SECONDS = 10;
@@ -327,23 +327,23 @@ export default function LearnScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  demo: { paddingBottom: SPACE.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  demo: { paddingBottom: SPACE.lg, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   header: { padding: SPACE.md, gap: SPACE.sm },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
+  letterBadge: { width: scaled(72), height: scaled(72), borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { margin: SPACE.sm, gap: SPACE.md },
   submit: { marginHorizontal: SPACE.sm },
   // The ring is always there (transparent) so lighting a part does not shift the layout.
   spot: { borderWidth: 4, borderColor: 'transparent', borderRadius: RADIUS + 6, padding: 4 },
   dim: { opacity: 0.3 },
-  card: { padding: SPACE.md, gap: SPACE.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  card: { padding: SPACE.md, gap: SPACE.sm, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   progress: { fontSize: 14, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   words: { gap: SPACE.xs },
   title: { fontSize: 22, fontWeight: '800' },
   caption: { fontSize: 18, lineHeight: 25 },
   extra: { fontWeight: '700' },
-  picture: { width: '100%', height: 110 },
+  picture: { width: '100%', height: scaled(110) },
   // On the first step Next and Skip are both bones, so they stack. After that Skip is half of a row of small buttons.
   actions: { gap: SPACE.sm },
   row: { flexDirection: 'row', gap: SPACE.sm },

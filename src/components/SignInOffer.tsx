@@ -1,6 +1,6 @@
 import { Modal, StyleSheet, View } from 'react-native';
 
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 import { BoneStack, Button } from './Button';
 import { Mascot } from './Mascot';
@@ -43,7 +43,7 @@ export function SignInOffer({ onSignIn, onNotNow }: SignInOfferProps) {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', padding: SPACE.lg, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
-  card: { alignSelf: 'center', alignItems: 'center', width: '100%', maxWidth: 480, borderRadius: RADIUS, padding: SPACE.lg, gap: SPACE.md },
+  card: { alignSelf: 'center', alignItems: 'center', width: '100%', maxWidth: scaled(480), borderRadius: RADIUS, padding: SPACE.lg, gap: SPACE.md },
   title: { fontSize: 30, textAlign: 'center' },
   body: { fontSize: 18, lineHeight: 26, textAlign: 'center' },
   buttons: { alignSelf: 'stretch' },

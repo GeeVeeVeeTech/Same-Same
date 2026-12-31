@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { MarleyLine } from '@/opening/MarleyLine';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 import { Text } from './Text';
 
@@ -51,7 +51,7 @@ export function TimesUpModal({ onDone }: { onDone: () => void }) {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', padding: SPACE.lg, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
-  card: { alignSelf: 'center', alignItems: 'center', width: '100%', maxWidth: 400, borderRadius: RADIUS, padding: SPACE.lg, gap: SPACE.md },
+  card: { alignSelf: 'center', alignItems: 'center', width: '100%', maxWidth: scaled(400), borderRadius: RADIUS, padding: SPACE.lg, gap: SPACE.md },
   title: { fontSize: 34, textAlign: 'center' },
-  marley: { alignSelf: 'stretch', height: 300 },
+  marley: { alignSelf: 'stretch', height: scaled(300) },
 });

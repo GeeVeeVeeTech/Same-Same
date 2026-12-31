@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SPACE, useTheme } from '@/theme';
+import { CONTENT_WIDTH, SPACE, useTheme } from '@/theme';
 
 import { HillBackground } from './HillBackground';
 import { Text, type TextProps } from './Text';
@@ -41,7 +41,7 @@ export function Body(props: TextProps & { muted?: boolean }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: SPACE.lg, gap: SPACE.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  content: { padding: SPACE.lg, gap: SPACE.lg, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   fill: { flex: 1 },
   tall: { flexGrow: 1 },
   heading: { fontSize: 24, fontWeight: '800' },

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { InputMode } from '@/game';
-import { RADIUS, TOUCH, useTheme } from '@/theme';
+import { RADIUS, TOUCH, scaled, useTheme } from '@/theme';
 
 import { Text } from './Text';
 
@@ -43,6 +43,6 @@ export function InputModeToggle({ value, onChange, context }: InputModeTogglePro
 
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', borderRadius: RADIUS, overflow: 'hidden', alignSelf: 'flex-start' },
-  option: { minHeight: TOUCH, minWidth: 84, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  option: { minHeight: TOUCH, minWidth: scaled(84), paddingHorizontal: scaled(14), alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 16, fontWeight: '700' },
 });

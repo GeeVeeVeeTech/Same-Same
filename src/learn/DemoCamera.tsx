@@ -3,7 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 
 import { MASCOT_IMAGES } from '@/components/Mascot/mascotImages';
 import { Text } from '@/components/Text';
-import { RADIUS, SPACE, useTheme } from '@/theme';
+import { RADIUS, SPACE, scaled, useTheme } from '@/theme';
 
 /** How long the demo stays on "Connecting", and how long until the words appear. */
 const CONNECT_MS = 2500;
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800' },
   sub: { fontSize: 16 },
   body: { fontSize: 18, lineHeight: 26 },
-  frame: { height: 160, borderRadius: RADIUS, overflow: 'hidden' },
+  frame: { height: scaled(160), borderRadius: RADIUS, overflow: 'hidden' },
   picture: { width: '100%', height: '100%' },
   badge: { position: 'absolute', top: SPACE.sm, left: SPACE.sm, borderRadius: 8, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
   badgeText: { fontSize: 16, fontWeight: '800' },
