@@ -16,11 +16,20 @@ export function normalizeAnswer(raw: string): string {
     .toLowerCase();
 }
 
+/**
+ * The answer without a leading "a", "an" or "the", which never count as its
+ * first word: "The Hobbit" is an H answer and not a T answer. Takes the
+ * normalized form. An answer that is only an article is left alone.
+ */
+export function withoutArticle(normalized: string): string {
+  return normalized.replace(/^(?:a|an|the) (?=.)/, '');
+}
+
 export type AnswerStatus = 'empty' | 'valid' | 'wrong-letter' | 'not-a-word';
 
 /**
- * An answer counts only if its first character is the round letter and it is
- * made of real words (see words.ts). Give the category so that the ones whose
+ * An answer counts only if its first word, not counting a, an or the, starts
+ * with the round letter and it is made of real words (see words.ts). Give the category so that the ones whose
  * answers are names and titles skip the word check; without it, the words are
  * always checked.
  */
@@ -28,7 +37,7 @@ export function checkAnswer(raw: string, letter: string, categoryId?: string): A
   const normalized = normalizeAnswer(raw);
   if (normalized.length === 0) return 'empty';
   const first = normalizeAnswer(letter).charAt(0);
-  if (first === '' || !normalized.startsWith(first)) return 'wrong-letter';
+  if (first === '' || !withoutArticle(normalized).startsWith(first)) return 'wrong-letter';
   if (categoryId !== undefined && ANY_WORD_CATEGORY_IDS.includes(categoryId)) return 'valid';
   return isMadeOfKnownWords(normalized) ? 'valid' : 'not-a-word';
 }

@@ -1,4 +1,5 @@
-import { checkAnswer, cleanAnswer, normalizeAnswer, type AnswerStatus } from './answers';
+import { cleanAnswer, normalizeAnswer } from './answers';
+import { checkSheet, type SheetStatus } from './sheet';
 import type { AnswerSheet, Round } from './types';
 
 export interface PlayerSubmission {
@@ -12,7 +13,7 @@ export interface ScoredAnswer {
   answer: string;
   /** Normalized form, for comparing answers across players. */
   normalized: string;
-  status: AnswerStatus | 'duplicate';
+  status: SheetStatus | 'duplicate';
   points: number;
 }
 
@@ -38,7 +39,7 @@ export interface Scorer {
   scoreRound(round: Round, submissions: readonly PlayerSubmission[]): RoundScore;
 }
 
-/** One point per answer that starts with the round letter. */
+/** One point per answer that counts. The same answer given twice in a round counts once (sheet.ts). */
 export const basicScorer: Scorer = {
   id: 'basic',
   scoreRound(round, submissions) {
@@ -46,9 +47,10 @@ export const basicScorer: Scorer = {
       roundId: round.id,
       maxPoints: round.categories.length,
       players: submissions.map(({ playerId, answers }) => {
-        const scored = round.categories.map((category): ScoredAnswer => {
+        const checked = checkSheet(round, answers);
+        const scored = round.categories.map((category, i): ScoredAnswer => {
           const raw = answers[category.id] ?? '';
-          const status = checkAnswer(raw, round.letter, category.id);
+          const { status } = checked[i];
           return {
             categoryId: category.id,
             answer: cleanAnswer(raw),

@@ -1,5 +1,5 @@
 /** Wording shared by the Daily Letter screens. */
-import type { DailyScoredAnswer } from '@/game';
+import type { DailyScoredAnswer, SheetStatus } from '@/game';
 
 /** "2026-12-23" -> "23 December 2026". The Daily Letter runs on UTC days. */
 export function longDate(date: string): string {
@@ -25,8 +25,12 @@ export function pointsText(points: number): string {
 }
 
 /** Why an answer scored what it did, e.g. "Only you · ×1.5 streak". */
-export function answerDetail(answer: DailyScoredAnswer, players: number, letter: string): string {
-  if (!answer.accepted) return answer.text ? `Does not start with ${letter}` : 'No answer';
+export function answerDetail(answer: DailyScoredAnswer, players: number, letter: string, status?: SheetStatus): string {
+  if (!answer.accepted) {
+    if (!answer.text) return 'No answer';
+    if (status === 'repeated') return 'Already used';
+    return status === 'not-a-word' ? 'Not a word we know' : `Does not start with ${letter}`;
+  }
   const others = Math.round(answer.share * players) - 1;
   const who = others <= 0 ? 'Only you' : others === 1 ? '1 other player' : `${others} other players`;
   return answer.multiplier > 1 ? `${who} · ×${answer.multiplier} streak` : who;

@@ -273,7 +273,7 @@ One letter and one set of 12 categories a day, the same for every player, with 3
 
 ### Scoring
 
-- An answer counts if it starts with the day's letter and is made of real words (the same rules as a normal round; see Real words).
+- An answer counts if it starts with the day's letter and is made of real words (the same rules as a normal round; see Answer rules and Real words).
 - **Rarity:** an answer is worth `max(1, round(3 × (1 − share)))` points, where `share` is the fraction of the day's players who gave the same answer for that category. Answers are compared without case, accents, punctuation or a leading "a / an / the".
 - **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. Answers count in the order they were given. A typed answer, a hint, a rejected read, pressing Redo after something was recognized, or signing a category a second time ends the streak. The play screen shows the streak from 2 in a row.
 - **Provisional, then final:** the score shown after a round is provisional, because rarity depends on who else plays. When the day ends, every score is worked out again against everyone who played, and `final_score` and `rank` are stored. Equal scores share a rank (1, 1, 3).
@@ -339,7 +339,7 @@ A signed-in player can spend a hint to have an example answer filled in for a ca
 
 | Route | Who | What |
 | --- | --- | --- |
-| `POST /api/hints/spend` | signed-in player | Body `{ categoryId, letter }`. Takes one hint and returns `{ answer, balance }`. |
+| `POST /api/hints/spend` | signed-in player | Body `{ categoryId, letter, used }`. Takes one hint and returns `{ answer, balance }`. |
 
 The server looks the answer up, then takes the hint with one SQL statement (`spend_hint`) that only succeeds when the balance is above zero. The app has no write access to `hint_balance`. The answer list is imported by the API route only, so it is not inside the app.
 
@@ -419,6 +419,19 @@ The webhook, its secret and the migration are shared with iOS, so only the store
 
 6. **Build.** Make a new Android build and install it from the internal testing track with a license tester account. Purchases by license testers are free.
 
+## Answer rules
+
+These follow the Scattergories rulebook ([Hasbro, 2016](https://instructions.hasbro.com/api/download/C1941_en-us_scattergories-game.pdf)) and hold in every kind of round, on the phone and on the server:
+
+- **The first word starts with the round's letter.** A leading "a", "an" or "the" does not count: "The Hobbit" is an H answer, not a T answer.
+- **The same answer counts once in a round.** Given for a second category it scores 0, ends a sign streak and does not cancel another player's answer. The one that counts is the first in the category order, not the first one given, so that the app and the server agree. The row says "✗ Already used for 3. Foods".
+- **"The same answer"** ignores case, accents, punctuation, extra spaces and a leading article. "Bear" and "bears", or "bear" and "polar bear", are different answers.
+- **A hint is not spent on an answer the player already gave.** The app sends the round's other answers with the request (`used`).
+
+Rules in the Hasbro book that the game does not have: double points for repeating the letter ("SpongeBob SquarePants"), challenging an answer and voting on it, and adding up two rounds.
+
+Code: `src/game/sheet.ts` (`checkSheet`), `src/game/answers.ts`, `src/game/rarity.ts` (`answerKey`). **Redeploy the server together with a new app build**, or the two judge answers differently.
+
 ## Real words
 
 An answer has to be made of real words. "Blorf" is refused for the letter B, in every kind of round: solo, Daily Letter, pass and play and matches.
@@ -446,9 +459,10 @@ Two ways to play against other people. Both use the same round as a solo game (o
 
 - an accepted answer nobody else gave for that category: **1 point**
 - an accepted answer two or more players gave: **0 points** for each of them
+- an answer the player already gave for an earlier category: 0 points
 - a blank answer, one that does not start with the letter, or one that is not made of real words: 0 points
 
-Answers are compared without case, accents, punctuation or extra spaces ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
+Answers are compared without case, accents, punctuation, extra spaces or a leading "a / an / the" ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
 
 Multiplayer is opened from the home screen (`app/multiplayer.tsx`). Every multiplayer round is played on the normal Play screen, with hints switched off; when it ends, the app goes back to the game it belongs to instead of to Results. Both modes show their results with the same view (`src/components/MatchResults.tsx`): who won, every score, and every answer side by side.
 

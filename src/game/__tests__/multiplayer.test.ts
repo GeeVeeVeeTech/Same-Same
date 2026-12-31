@@ -110,6 +110,14 @@ describe('scoreMatch', () => {
     expect(results.map((r) => r.answers[1].status)).toEqual(['duplicate', 'duplicate']);
   });
 
+  it('counts an answer once per player, and the repeat cancels nobody', () => {
+    const [ann, bob] = scoreMatch(round, [sheet('ann', { animal: 'Bass', food: 'the bass' }), sheet('bob', { food: 'Bass', home: 'Cat' })]);
+    expect(ann.score).toBe(1);
+    expect(ann.answers[1]).toEqual({ categoryId: 'food', text: 'the bass', status: 'rejected', points: 0, sharedWith: [], repeated: true });
+    expect(bob.score).toBe(1);
+    expect(bob.answers[2].repeated).toBeUndefined();
+  });
+
   it('only compares answers within the same category', () => {
     const results = scoreMatch(round, [sheet('ann', { animal: 'Bass' }), sheet('bob', { food: 'Bass' })]);
     expect(results.map((r) => r.score)).toEqual([1, 1]);

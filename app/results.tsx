@@ -162,7 +162,7 @@ export default function ResultsScreen() {
           const scored = result.answers[i];
           const valid = scored.status === 'valid';
           const hinted = valid && answerSource(answerLog, category.id) === 'hint';
-          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : scored.status === 'not-a-word' ? 'Not a word we know' : `Does not start with ${round.letter}`;
+          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : scored.status === 'repeated' ? 'Already used' : scored.status === 'not-a-word' ? 'Not a word we know' : `Does not start with ${round.letter}`;
           return (
             <View
               key={category.id}
@@ -185,7 +185,7 @@ export default function ResultsScreen() {
           <Body muted>
             {auth.status === 'loading'
               ? 'Checking your account…'
-              : 'This Daily Letter round was unscored, so it is not on the leaderboard. Above is one point for each answer that starts with the letter.'}
+              : 'This Daily Letter round was unscored, so it is not on the leaderboard. Above is one point for each answer that counts.'}
           </Body>
           {auth.status === 'signed-out' ? <SignInPrompt feature="A leaderboard score" /> : null}
         </>

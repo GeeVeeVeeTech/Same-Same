@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { checkAnswer, type AnswerStatus, type Category, type InputMode } from '@/game';
+import { checkAnswer, type Category, type InputMode, type SheetStatus } from '@/game';
 import { RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
 
 import { Button } from './Button';
@@ -13,6 +13,8 @@ interface CategoryRowProps {
   category: Category;
   letter: string;
   answer: string;
+  /** Set when this answer already counts for an earlier category: that category, e.g. "3. Foods". */
+  repeatOf?: string;
   mode: InputMode;
   /** Shown under the input, e.g. why signing fell back to typing. */
   notice?: string;
@@ -20,7 +22,7 @@ interface CategoryRowProps {
   onChangeMode: (categoryId: string, mode: InputMode) => void;
   onRequestSign: (categoryId: string) => void;
   /** Fired when the player leaves the text field, with the answer's status. */
-  onCommit?: (categoryId: string, status: AnswerStatus) => void;
+  onCommit?: (categoryId: string, status: SheetStatus) => void;
   /** Shows a Hint button when set. Pressing it asks for an example answer for this category. */
   onRequestHint?: (categoryId: string) => void;
   /** The Hint button's label, e.g. "Hint (3 left)". */
@@ -34,14 +36,16 @@ interface CategoryRowProps {
 }
 
 function CategoryRowInner({
-  index, category, letter, answer, mode, notice,
+  index, category, letter, answer, repeatOf, mode, notice,
   onChangeAnswer, onChangeMode, onRequestSign, onCommit, onRequestHint, hintLabel, hintBusy, hintDisabled, highlight,
 }: CategoryRowProps) {
   const { colors, stroke } = useTheme();
   const [focused, setFocused] = useState(false);
   const focus = focused ? colors.focus : null;
-  const status = checkAnswer(answer, letter, category.id);
+  const checked = checkAnswer(answer, letter, category.id);
+  const status: SheetStatus = checked === 'valid' && repeatOf ? 'repeated' : checked;
   const statusText =
+    status === 'repeated' ? `✗ Already used for ${repeatOf}` :
     status === 'valid' ? `✓ Starts with ${letter}` : status === 'wrong-letter' ? `✗ Must start with ${letter}` : status === 'not-a-word' ? '✗ Not a word we know' : '';
   const statusColor = status === 'valid' ? colors.success : colors.danger;
   const ring = { borderColor: colors.primary, borderWidth: 4, borderRadius: RADIUS + 6, padding: 4 };
@@ -68,7 +72,7 @@ function CategoryRowInner({
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            onCommit?.(category.id, checkAnswer(answer, letter, category.id));
+            onCommit?.(category.id, status);
           }}
           selectionColor={colors.focus ?? undefined}
           placeholder={`${letter}…`}

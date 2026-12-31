@@ -20,7 +20,7 @@ import {
 import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
 import { TimesUpModal } from '@/components/TimesUpModal';
-import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
+import { CRITICAL_PHASE_SECONDS, checkSheet, liveStreak, sheetStatus, spokenTime, type InputMode, type SheetStatus } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
@@ -175,7 +175,7 @@ export default function PlayScreen() {
     [setInputMode],
   );
   const onCommit = useCallback(
-    (_categoryId: string, answerStatus: AnswerStatus) => react(reactionForAnswer(answerStatus)),
+    (_categoryId: string, answerStatus: SheetStatus) => react(reactionForAnswer(answerStatus)),
     [react],
   );
 
@@ -190,7 +190,9 @@ export default function PlayScreen() {
       hintBusy.current = true;
       setHintFor(categoryId);
       haptic('tap');
-      void spendHint(categoryId, playing.letter)
+      const given = useGameStore.getState().answers;
+      const used = playing.categories.flatMap((c) => (c.id !== categoryId && given[c.id]?.trim() ? [given[c.id]] : []));
+      void spendHint(categoryId, playing.letter, used)
         .then((spent) => {
           const state = useGameStore.getState();
           // The round ended or changed while the hint was on its way. It was still spent.
@@ -201,7 +203,7 @@ export default function PlayScreen() {
             if (!current) return;
             setAnswer(categoryId, spent.data.answer, 'hint');
             say('Filled in by a hint.');
-            react('success');
+            react(reactionForAnswer(sheetStatus(playing, useGameStore.getState().answers, categoryId)));
           } else if (current) {
             say(hintFailureText(spent.code, spent.message));
           }
@@ -216,6 +218,13 @@ export default function PlayScreen() {
 
   if (missingAtMount) return <Redirect href="/" />;
   if (!round) return null;
+
+  // An answer given twice counts once: the later category says where it was used.
+  const checked = checkSheet(round, answers);
+  const repeatOf = (index: number) => {
+    const first = checked[index].repeatOf;
+    return first === undefined ? undefined : `${first + 1}. ${round.categories[first].text}`;
+  };
 
   const signingCategory = round.categories.find((c) => c.id === signingFor);
 
@@ -287,6 +296,7 @@ export default function PlayScreen() {
               category={category}
               letter={round.letter}
               answer={answers[category.id] ?? ''}
+              repeatOf={repeatOf(index)}
               mode={inputModes[category.id] ?? 'keyboard'}
               notice={notices[category.id]}
               onChangeAnswer={setAnswer}
@@ -329,7 +339,7 @@ export default function PlayScreen() {
           // then straight back to the list.
           setAnswer(signingCategory.id, text, 'sign');
           setNotices((n) => ({ ...n, [signingCategory.id]: '' }));
-          react(reactionForAnswer(checkAnswer(text, round.letter, signingCategory.id)));
+          react(reactionForAnswer(sheetStatus(round, { ...answers, [signingCategory.id]: text }, signingCategory.id)));
           closeSigning();
         }}
         onUseKeyboard={(reason) => {

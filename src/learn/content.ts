@@ -24,7 +24,7 @@ export const COACH_MARKS: readonly CoachMark[] = [
   {
     target: 'categories',
     title: 'The categories',
-    caption: "When you play, you'll see a list like this. Give one answer for each category, one or two words.",
+    caption: "When you play, you'll see a list like this. Give one answer for each category, one or two words. Each answer counts only once in a round.",
   },
   {
     target: 'timer',

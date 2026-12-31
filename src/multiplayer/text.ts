@@ -60,14 +60,14 @@ export function seatStateText(state: SeatState, me: boolean): string {
 }
 
 /** How one answer scored, e.g. "+1", "Same as Bob · 0". Never colour alone: each has its own mark. */
-export function answerOutcome(status: MatchAnswerStatus, sharedWith: readonly string[]): { mark: string; text: string } {
+export function answerOutcome(status: MatchAnswerStatus, sharedWith: readonly string[], repeated = false): { mark: string; text: string } {
   switch (status) {
     case 'unique':
       return { mark: '✓', text: '+1' };
     case 'duplicate':
       return { mark: '=', text: `Same as ${listNames(sharedWith)} · 0` };
     case 'rejected':
-      return { mark: '✗', text: 'Not accepted · 0' };
+      return { mark: '✗', text: repeated ? 'Already used · 0' : 'Not accepted · 0' };
     case 'blank':
       return { mark: '✗', text: 'No answer' };
   }
@@ -84,7 +84,7 @@ export interface ResultPlayer {
   /** Did not play in time. */
   forfeit?: boolean;
   /** One per category, in the round's order. `sharedWith` holds the other players' names. */
-  answers: { text: string; status: MatchAnswerStatus; points: number; sharedWith: string[] }[];
+  answers: { text: string; status: MatchAnswerStatus; points: number; sharedWith: string[]; repeated?: boolean }[];
 }
 
 /** The headline of a results screen: "Ann wins", "You win", "Ann and Bob tie". */
@@ -105,7 +105,7 @@ export function resultPlayersFromPass(results: PassAndPlayResults): ResultPlayer
     name: p.name,
     score: p.score,
     rank: rankOf.get(p.playerId) ?? results.players.length,
-    answers: p.answers.map((a) => ({ text: a.text, status: a.status, points: a.points, sharedWith: a.sharedWith.flatMap((id) => nameOf.get(id) ?? []) })),
+    answers: p.answers.map((a) => ({ text: a.text, status: a.status, points: a.points, repeated: a.repeated, sharedWith: a.sharedWith.flatMap((id) => nameOf.get(id) ?? []) })),
   }));
 }
 
@@ -120,6 +120,6 @@ export function resultPlayersFromMatch(match: Pick<MatchSummary, 'results'>): Re
     score: p.score,
     rank: p.rank,
     forfeit: p.forfeit,
-    answers: p.answers.map((a) => ({ text: a.text, status: a.status, points: a.points, sharedWith: a.sharedWith.flatMap((seat) => nameOf.get(seat) ?? []) })),
+    answers: p.answers.map((a) => ({ text: a.text, status: a.status, points: a.points, repeated: a.repeated, sharedWith: a.sharedWith.flatMap((seat) => nameOf.get(seat) ?? []) })),
   }));
 }

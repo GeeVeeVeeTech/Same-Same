@@ -12,7 +12,7 @@
  *
  * Pure logic. Nothing here imports React or Expo.
  */
-import { checkAnswer } from './answers';
+import { sheetStatus } from './sheet';
 import { walkStreak, type StreakStep } from './streak';
 import type { AnswerSheet, Round } from './types';
 
@@ -71,9 +71,9 @@ export function answerSource(log: AnswerLog, categoryId: string): AnswerSource |
 }
 
 /** The current answer keeps a sign streak going: signed, first attempt, and an answer that counts. */
-export function keepsStreak(log: AnswerLog, categoryId: string, answers: AnswerSheet, letter: string): boolean {
+export function keepsStreak(log: AnswerLog, categoryId: string, answers: AnswerSheet, round: Round): boolean {
   const entry = log.entries[categoryId];
-  return entry?.source === 'sign' && entry.firstTry && checkAnswer(answers[categoryId] ?? '', letter, categoryId) === 'valid';
+  return entry?.source === 'sign' && entry.firstTry && sheetStatus(round, answers, categoryId) === 'valid';
 }
 
 /** Category ids as they are sent and scored: answered ones in the order given, then the rest in round order. */
@@ -93,7 +93,7 @@ export interface LiveStreak extends StreakStep {
 export function liveStreak(log: AnswerLog, round: Round, answers: AnswerSheet): LiveStreak {
   const known = new Set(round.categories.map((c) => c.id));
   const answered = log.order.filter((id) => known.has(id) && (answers[id] ?? '').trim() !== '');
-  const { steps, max } = walkStreak(answered.map((id) => keepsStreak(log, id, answers, round.letter)));
+  const { steps, max } = walkStreak(answered.map((id) => keepsStreak(log, id, answers, round)));
   const last = steps[steps.length - 1];
   return { streak: last?.streak ?? 0, multiplier: last?.multiplier ?? 1, max };
 }

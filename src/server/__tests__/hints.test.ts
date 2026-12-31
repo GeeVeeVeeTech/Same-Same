@@ -58,6 +58,17 @@ describe('hint spend', () => {
     expect(store.balances.ann).toBe(1);
   });
 
+  it('spends nothing when the hint is an answer the player already gave', async () => {
+    const { handlers, store } = setup();
+    const ask = (used: unknown) => handlers.spend(spend('ann', { categoryId: notInDaily, letter: OTHER, used }));
+    const refused = await ask(['Something', `the ${OTHER}OTHER!`]);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.code).toBe('hint_already_used');
+    expect(store.balances.ann).toBe(2);
+    expect((await ask('not a list')).status).toBe(200);
+    expect((await ask(['Something', 5])).status).toBe(200);
+  });
+
   it('refuses when the player has no hints, and the balance stays at zero', async () => {
     const { handlers, store } = setup({ ann: 0 });
     const response = await handlers.spend(spend('ann', { categoryId: notInDaily, letter: OTHER }));

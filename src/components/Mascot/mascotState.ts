@@ -40,9 +40,9 @@ export function mascotForPlay({ recognizing, reaction, remainingSeconds }: PlayM
 }
 
 /** After the player commits an answer. An empty answer gets no reaction. */
-export function reactionForAnswer(status: 'empty' | 'valid' | 'wrong-letter' | 'not-a-word'): MascotReaction | null {
+export function reactionForAnswer(status: 'empty' | 'valid' | 'wrong-letter' | 'not-a-word' | 'repeated'): MascotReaction | null {
   if (status === 'valid') return 'success';
-  if (status === 'wrong-letter' || status === 'not-a-word') return 'retry';
+  if (status === 'wrong-letter' || status === 'not-a-word' || status === 'repeated') return 'retry';
   return null;
 }
 

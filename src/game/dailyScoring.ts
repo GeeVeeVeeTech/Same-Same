@@ -12,10 +12,11 @@
  * the day is over: it is provisional when submitted and final after the
  * day-end recompute.
  */
-import { checkAnswer, cleanAnswer } from './answers';
+import { cleanAnswer } from './answers';
 import { answerKey, rarityPoints } from './rarity';
+import { checkSheet } from './sheet';
 import { walkStreak } from './streak';
-import type { Round } from './types';
+import type { AnswerSheet, Round } from './types';
 
 export type AnswerMethod = 'sign' | 'typed';
 
@@ -28,7 +29,7 @@ export interface StoredDailyAnswer {
   text: string;
   /** Comparison form (answerKey). Empty for a blank answer. */
   key: string;
-  /** Non-empty and starts with the day's letter. Decided here, never by the app. */
+  /** Counts: right letter, real words, and not already given for an earlier category. Decided here, never by the app. */
   accepted: boolean;
   method: AnswerMethod;
   /** Signed and accepted on the first attempt, as the app reported it. */
@@ -43,27 +44,31 @@ export interface StoredDailyAnswer {
 export function sanitizeDailyAnswers(round: Round, input: unknown): StoredDailyAnswer[] | null {
   if (!Array.isArray(input) || input.length > round.categories.length * 2) return null;
   const known = new Set(round.categories.map((c) => c.id));
-  const seen = new Set<string>();
-  const out: StoredDailyAnswer[] = [];
+  const sheet: AnswerSheet = {};
+  const sent: { categoryId: string; text: string; signed: boolean; firstTry: boolean }[] = [];
   for (const item of input) {
     if (typeof item !== 'object' || item === null) return null;
     const { categoryId, text, method, firstTry } = item as Record<string, unknown>;
     if (typeof categoryId !== 'string' || typeof text !== 'string') return null;
-    if (!known.has(categoryId) || seen.has(categoryId)) continue;
-    seen.add(categoryId);
+    if (!known.has(categoryId) || categoryId in sheet) continue;
     const clean = Array.from(cleanAnswer(text)).slice(0, MAX_DAILY_ANSWER_LENGTH).join('').trim();
-    const accepted = checkAnswer(clean, round.letter, categoryId) === 'valid';
-    const signed = method === 'sign';
-    out.push({
+    sheet[categoryId] = clean;
+    sent.push({ categoryId, text: clean, signed: method === 'sign', firstTry: firstTry === true });
+  }
+  // Checked as a whole sheet, because an answer given twice counts once.
+  const checked = checkSheet(round, sheet);
+  const accepts = new Set(round.categories.filter((_, i) => checked[i].status === 'valid').map((c) => c.id));
+  return sent.map(({ categoryId, text, signed, firstTry }): StoredDailyAnswer => {
+    const accepted = accepts.has(categoryId);
+    return {
       categoryId,
-      text: clean,
-      key: accepted ? answerKey(clean) : '',
+      text,
+      key: accepted ? answerKey(text) : '',
       accepted,
       method: signed ? 'sign' : 'typed',
-      firstTry: signed && accepted && firstTry === true,
-    });
-  }
-  return out;
+      firstTry: signed && accepted && firstTry,
+    };
+  });
 }
 
 export interface DailyEntry {

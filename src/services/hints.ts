@@ -7,8 +7,9 @@ export interface HintSpent {
   balance: number;
 }
 
-export function spendHint(categoryId: string, letter: string): Promise<ApiResult<HintSpent>> {
-  return apiCall<HintSpent>('/api/hints/spend', { method: 'POST', body: { categoryId, letter } });
+/** `used` is the player's other answers: a hint they already gave would not score, so the server does not spend it. */
+export function spendHint(categoryId: string, letter: string, used: readonly string[] = []): Promise<ApiResult<HintSpent>> {
+  return apiCall<HintSpent>('/api/hints/spend', { method: 'POST', body: { categoryId, letter, used } });
 }
 
 /** What to tell the player when a hint could not be used. */
@@ -16,6 +17,8 @@ export function hintFailureText(code: string, message: string): string {
   switch (code) {
     case 'no_hint':
       return 'There is no hint for this one. No hint was used.';
+    case 'hint_already_used':
+      return 'The hint is an answer you already used in this round. No hint was used.';
     case 'no_hints':
       return 'You have no hints left. Play a scored Daily Letter to earn one, or get more from Account.';
     case 'daily_in_play':

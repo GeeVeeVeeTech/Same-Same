@@ -92,6 +92,13 @@ describe('daily submit', () => {
     expect((await response.json()).score).toBe(0);
   });
 
+  it('scores the same answer once, however many categories it is given for', async () => {
+    const { handlers } = setup();
+    const body = await (await handlers.submit(submit('ann', sheet('one', 'one', 'two', 'ONE')))).json();
+    expect(body.score).toBe(2);
+    expect(body.answers.map((a: { accepted: boolean }) => a.accepted)).toEqual([true, false, true, false]);
+  });
+
   it('allows one scored entry per player per day', async () => {
     const { handlers, store } = setup();
     expect((await handlers.submit(submit('ann', sheet('one')))).status).toBe(200);
@@ -131,7 +138,7 @@ describe('daily submit', () => {
 
   it('multiplies points along a sign streak, in the order the answers were given', async () => {
     const { handlers } = setup();
-    const signed = round.categories.slice(0, 5).map((c) => ({ categoryId: c.id, text: `${L}word`, method: 'sign', firstTry: true }));
+    const signed = round.categories.slice(0, 5).map((c, i) => ({ categoryId: c.id, text: `${L}word${i}`, method: 'sign', firstTry: true }));
     const body = await (await handlers.submit(submit('ann', signed))).json();
     expect(body.streakMax).toBe(5);
     // Alone on the day every answer has rarity 1: 1, 1, 1.5, 1.5, 2.

@@ -6,13 +6,15 @@
  *
  *   - an accepted answer nobody else gave for that category   1 point
  *   - an accepted answer two or more players gave             0 points, for each of them
- *   - a blank answer, or one that does not start with the letter   0 points
+ *   - an answer the player already gave for an earlier category   0 points
+ *   - a blank answer, one that does not start with the letter, or a made-up word   0 points
  *
  * Answers are compared in the form answerKey gives: "Ice-cream" and
  * "ice cream" are the same answer.
  */
-import { checkAnswer, cleanAnswer } from './answers';
+import { cleanAnswer } from './answers';
 import { answerKey } from './rarity';
+import { checkSheet } from './sheet';
 import type { AnswerSheet, Round } from './types';
 
 export const MATCH_MIN_PLAYERS = 2;
@@ -45,19 +47,19 @@ export interface MatchAnswer {
   text: string;
   /** Comparison form (answerKey). Empty unless accepted. */
   key: string;
-  /** Non-empty, starts with the round's letter and is made of real words. */
+  /** Non-empty, starts with the round's letter, is made of real words, and was not already given for an earlier category. */
   accepted: boolean;
-}
-
-function toMatchAnswer(round: Round, categoryId: string, raw: string): MatchAnswer {
-  const text = Array.from(cleanAnswer(raw)).slice(0, MAX_MATCH_ANSWER_LENGTH).join('').trim();
-  const accepted = checkAnswer(text, round.letter, categoryId) === 'valid';
-  return { categoryId, text, key: accepted ? answerKey(text) : '', accepted };
 }
 
 /** A player's answer sheet as match answers: one per category, blank where there is none. */
 export function matchAnswersFromSheet(round: Round, sheet: AnswerSheet): MatchAnswer[] {
-  return round.categories.map((c) => toMatchAnswer(round, c.id, sheet[c.id] ?? ''));
+  const cut: AnswerSheet = {};
+  for (const { id } of round.categories) cut[id] = Array.from(cleanAnswer(sheet[id] ?? '')).slice(0, MAX_MATCH_ANSWER_LENGTH).join('').trim();
+  const checked = checkSheet(round, cut);
+  return round.categories.map(({ id }, i) => {
+    const accepted = checked[i].status === 'valid';
+    return { categoryId: id, text: cut[id], key: accepted ? answerKey(cut[id]) : '', accepted };
+  });
 }
 
 /** A sheet with every answer blank: what a player who never played is scored on. */
@@ -99,6 +101,11 @@ export interface MatchScoredAnswer {
   points: number;
   /** The other players who gave the same answer. Empty unless it is a duplicate. */
   sharedWith: string[];
+  /**
+   * Rejected because the player already gave this answer for an earlier
+   * category. Not a status of its own: older versions of the app would not know it.
+   */
+  repeated?: true;
 }
 
 export interface MatchPlayerResult {
@@ -128,10 +135,14 @@ export function scoreMatch(round: Round, sheets: readonly MatchSheet[]): MatchPl
 
   return sheets.map(({ playerId }) => {
     const mine = byPlayer.get(playerId) as Map<string, MatchAnswer>;
+    const accepted = new Set([...mine.values()].flatMap((a) => (a.accepted && a.key ? [a.key] : [])));
     const answers = round.categories.map((category): MatchScoredAnswer => {
       const answer = mine.get(category.id);
       if (!answer || answer.text === '') return { categoryId: category.id, text: '', status: 'blank', points: 0, sharedWith: [] };
-      if (!answer.accepted || !answer.key) return { categoryId: category.id, text: answer.text, status: 'rejected', points: 0, sharedWith: [] };
+      if (!answer.accepted || !answer.key) {
+        const rejected: MatchScoredAnswer = { categoryId: category.id, text: answer.text, status: 'rejected', points: 0, sharedWith: [] };
+        return accepted.has(answerKey(answer.text)) ? { ...rejected, repeated: true } : rejected;
+      }
       const others = (givenBy.get(category.id)?.get(answer.key) ?? []).filter((id) => id !== playerId);
       return others.length > 0
         ? { categoryId: category.id, text: answer.text, status: 'duplicate', points: 0, sharedWith: others }

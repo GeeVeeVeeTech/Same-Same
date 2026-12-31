@@ -205,6 +205,8 @@ export interface MatchResultAnswer {
   points: number;
   /** Seats of the other players who gave the same answer. */
   sharedWith: number[];
+  /** Rejected because the player already gave it for an earlier category. */
+  repeated?: true;
 }
 
 export interface MatchSummary {
@@ -373,6 +375,7 @@ export function createMatchHandlers(options: MatchOptions) {
             status: a.status,
             points: a.points,
             sharedWith: a.sharedWith.flatMap((id) => seatOf.get(id) ?? []),
+            ...(a.repeated ? { repeated: true as const } : {}),
           })),
         })),
         winners: players.filter((p) => (p.rank ?? rankOf.get(p.userId)) === 1).map((p) => p.seat),
