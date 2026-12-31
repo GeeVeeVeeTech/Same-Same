@@ -189,7 +189,7 @@ To run the proxy locally instead, put `SIGN_SPEAK_API_KEY`, `SIGN_SPEAK_APP_TOKE
 
 A guided walkthrough over a demo of the real play screen (letter B, three categories, the clock stopped). The screen is `app/learn.tsx`, the captions are in `src/learn/content.ts` and the step rules are in `src/learn/walkthrough.ts`.
 
-1. **Coach marks:** each part of the play screen is lit in turn with a short caption: the letter, the categories, the timer, the Sign button, the Type switch, and Finish round.
+1. **Coach marks:** each part of the play screen is lit in turn with a short caption: the letter, the categories, the timer, Marley moving to the bone (a whole round goes by in a few seconds, and she eats it), the Sign button, the camera view connecting (red border and "Live"), the words Sign-Speak reads (both drawn by `src/learn/DemoCamera.tsx`, with no camera or connection), the Type switch, and Finish round.
 2. **One signed word:** the player taps Sign answer on the first category and signs one word. This uses the real recognition path, so it spends Sign-Speak seconds like any answer.
 3. **Auto-submit:** the answer lands in the category, accepted or rejected by the same rules as a real round (confidence floor, round letter). A rejected read can be retried, up to three attempts in all (`MAX_SIGN_ATTEMPTS`). The player can also continue without signing.
 4. **The rest of a round:** "repeat, then Finish round", while the demo timer runs to 0:00 to show the round ending by itself. With reduce motion on, the timer jumps to 0:00.
@@ -273,7 +273,7 @@ One letter and one set of 12 categories a day, the same for every player, with 3
 
 ### Scoring
 
-- An answer counts if it starts with the day's letter and is made of real words (the same rules as a normal round; see Real words).
+- An answer counts if it starts with the day's letter and is made of real words (the same rules as a normal round; see Answer rules and Real words).
 - **Rarity:** an answer is worth `max(1, round(3 × (1 − share)))` points, where `share` is the fraction of the day's players who gave the same answer for that category. Answers are compared without case, accents, punctuation or a leading "a / an / the".
 - **Sign streak:** answers signed and accepted on the first try build a streak: ×1.5 from the 3rd in a row, ×2 from the 5th. Answers count in the order they were given. A typed answer, a hint, a rejected read, pressing Redo after something was recognized, or signing a category a second time ends the streak. The play screen shows the streak from 2 in a row.
 - **Provisional, then final:** the score shown after a round is provisional, because rarity depends on who else plays. When the day ends, every score is worked out again against everyone who played, and `final_score` and `rank` are stored. Equal scores share a rank (1, 1, 3).
@@ -339,7 +339,7 @@ A signed-in player can spend a hint to have an example answer filled in for a ca
 
 | Route | Who | What |
 | --- | --- | --- |
-| `POST /api/hints/spend` | signed-in player | Body `{ categoryId, letter }`. Takes one hint and returns `{ answer, balance }`. |
+| `POST /api/hints/spend` | signed-in player | Body `{ categoryId, letter, used }`. Takes one hint and returns `{ answer, balance }`. |
 
 The server looks the answer up, then takes the hint with one SQL statement (`spend_hint`) that only succeeds when the balance is above zero. The app has no write access to `hint_balance`. The answer list is imported by the API route only, so it is not inside the app.
 
@@ -419,6 +419,19 @@ The webhook, its secret and the migration are shared with iOS, so only the store
 
 6. **Build.** Make a new Android build and install it from the internal testing track with a license tester account. Purchases by license testers are free.
 
+## Answer rules
+
+These follow the Scattergories rulebook ([Hasbro, 2016](https://instructions.hasbro.com/api/download/C1941_en-us_scattergories-game.pdf)) and hold in every kind of round, on the phone and on the server:
+
+- **The first word starts with the round's letter.** A leading "a", "an" or "the" does not count: "The Hobbit" is an H answer, not a T answer.
+- **The same answer counts once in a round.** Given for a second category it scores 0, ends a sign streak and does not cancel another player's answer. The one that counts is the first in the category order, not the first one given, so that the app and the server agree. The row says "✗ Already used for 3. Foods".
+- **"The same answer"** ignores case, accents, punctuation, extra spaces and a leading article. "Bear" and "bears", or "bear" and "polar bear", are different answers.
+- **A hint is not spent on an answer the player already gave.** The app sends the round's other answers with the request (`used`).
+
+Rules in the Hasbro book that the game does not have: double points for repeating the letter ("SpongeBob SquarePants"), challenging an answer and voting on it, and adding up two rounds.
+
+Code: `src/game/sheet.ts` (`checkSheet`), `src/game/answers.ts`, `src/game/rarity.ts` (`answerKey`). **Redeploy the server together with a new app build**, or the two judge answers differently.
+
 ## Real words
 
 An answer has to be made of real words. "Blorf" is refused for the letter B, in every kind of round: solo, Daily Letter, pass and play and matches.
@@ -446,9 +459,10 @@ Two ways to play against other people. Both use the same round as a solo game (o
 
 - an accepted answer nobody else gave for that category: **1 point**
 - an accepted answer two or more players gave: **0 points** for each of them
+- an answer the player already gave for an earlier category: 0 points
 - a blank answer, one that does not start with the letter, or one that is not made of real words: 0 points
 
-Answers are compared without case, accents, punctuation or extra spaces ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
+Answers are compared without case, accents, punctuation, extra spaces or a leading "a / an / the" ("Ice-cream" and "ice cream" are the same; "icecream" is not). Equal scores share a rank. No hints and no sign streak multiplier in multiplayer. The rules are in `src/game/multiplayer.ts`.
 
 Multiplayer is opened from the home screen (`app/multiplayer.tsx`). Every multiplayer round is played on the normal Play screen, with hints switched off; when it ends, the app goes back to the game it belongs to instead of to Results. Both modes show their results with the same view (`src/components/MatchResults.tsx`): who won, every score, and every answer side by side.
 
@@ -574,7 +588,7 @@ src/
   server/                 The logic behind the API routes, and its tests
   auth/                   Sign-in flows, session storage, the profile
   store/gameStore.ts      The one Zustand store: settings + current round
-  opening/                Marley's opening and end-of-round scenes
+  opening/                Marley's opening and her signed lines
   components/             Shared parts of screens: CategoryRow, Timer, AslCapture, Mascot/ ...
   daily/, learn/, multiplayer/   Wording and rules for those screens
   data/                   Category bank and hint answers
@@ -690,15 +704,14 @@ Where Marley appears:
 - **Opening:** each time the app is opened at Home. She walks down her hill, sits up, waves hello and signs "Ready to play?" under a Let’s go! button, then holds her arms open, palms up. Let’s go! uncovers Home. See below.
 - **Home:** looking over the Play bone with her paws on it, both tilted a little, under the logo (`assets/logo.png`). Home has its own picture of her (`menu.png`, listed in `menuArt.ts`), which `prepare-mascot.py` does not make.
 - **Round start:** a full-screen interstitial with Marley on alert and the letter in large type. It lasts about 2.5 seconds. Tap to skip. The round timer starts when it closes.
-- **Play:** 56 dp, docked beside the timer.
+- **Play:** 60 dp, in the header under the letter and the timer. As time passes she slides slowly from under the letter to a bone at the end of the line, as a still picture (`src/components/BoneTimer.tsx`). When time runs out she jumps on it and eats it, which takes 1.3 seconds (`EAT_MS`; left out with reduce motion). Then she signs "Time's up!" in a pop-up over the game (`src/components/TimesUpModal.tsx`), about 3 seconds, tap to skip, and the app moves on. Finish round skips both. She stands still while the clock is paused. How to play shows the same header.
 - **ASL capture:** beside the timer. She is never drawn over the camera preview.
-- **End of a round:** full screen over Results, once per round. She signs "Congratulations" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try" below that. About 5 seconds. Tap to skip.
-- **Results:** large, by score.
+- **Results:** large, signing "Congratulations!" for a good score (`GOOD_SCORE` in `mascotState.ts`, 8 of 12) and "Nice try!" below that, with the words under her. A tap plays it again (`src/components/ScoreMarley.tsx`).
 - **Empty and error states:** the shared `EmptyState` component (sleepy Marley, a message, an action button). Used for camera permission denied, recognition and network failures, no camera on web, and a category bank too small to deal a round.
 
 #### Back buttons
 
-Every screen except the opening and Home has a back button in its header. Game Settings uses the phone's own. The others use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
+Every screen except the opening and Home has a back button in its header. They use `src/components/HeaderBack.tsx`, set in `app/_layout.tsx`, which also turns off the glass pill iOS 26 puts behind header buttons. During play, back asks first, then forfeits the round: nothing is scored and the app goes to Home. Android's system back and the Quit round button do the same. On Results, back goes to Home.
 
 #### The background
 
@@ -718,11 +731,11 @@ Every picture of Marley is drawn by the same code as the opening (`src/opening/m
 python3 scripts/prepare-mascot.py
 ```
 
-The app icon is the picture `art/app-icon-source.jpg` (2048 px), resized to 1024 px for iOS (`assets/app-icon.png`). Android crops icons to a circle or other shape, so `assets/android-icon-foreground.png` has the logo and Marley smaller and closer to the middle, on the same teal as `backgroundColor` in `app.json`. The splash (`assets/splash.png`) is that layout in a ring. It is 188 dp wide on Android, which hides everything outside a 192 dp circle. The browser tab icon (`assets/favicon.png`) is a close crop of Marley, because the logo cannot be read that small.
+The app icon is the picture `art/app-icon-source.jpg` (2048 px), cropped in slightly to leave less space around the edges, at 1024 px for iOS (`assets/app-icon.png`). Android crops icons to a circle or other shape, so `assets/android-icon-foreground.png` has the logo and Marley smaller and closer to the middle, on the same teal as `backgroundColor` in `app.json`. The splash (`assets/splash.png`) is that layout in a ring. It is 188 dp wide on Android, which hides everything outside a 192 dp circle. The browser tab icon (`assets/favicon.png`) is a close crop of Marley, because the logo cannot be read that small.
 
 #### The opening (`src/opening`)
 
-`Opening.tsx` covers the app from the root layout until Let’s go! is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it.
+`Opening.tsx` covers the app from the root layout until Let’s go! is pressed. A tap anywhere before the button appears skips to it. Links straight to another screen do not show it. The splash screen stays for at least a second before it (`SPLASH_MS`) while the scene loads behind it, paused; Marley starts walking when the splash screen goes.
 
 `OpeningScene.tsx` is an Expo DOM component, so on iOS and Android it runs in the web view that comes with the `expo` package. `scene.js` sets the order and timing, `hill.js` paints the hill, `marley.js` draws Marley, `pics.js` holds her pictures, `bone.js` the bone behind the Let’s go! button (the same picture as `assets/buttons`), `fonts.js` the letters the scenes need, and `signs.js` her hand movements. A scene runs in its own web page on phones, so it cannot use the app's fonts or image files; that is why these are stored as data. With reduce motion on, the walk is left out.
 
@@ -730,9 +743,7 @@ The app icon is the picture `art/app-icon-source.jpg` (2048 px), resized to 1024
 
 "Ready to play?" and the open arms after it are recorded from a video of someone signing them (`readyMotion.js`). Her "Hello" is posed by hand in `signs.js`.
 
-The end of a round uses the same drawing code: `RoundEnd.tsx` decides when it shows, `roundScene.js` sets the timing and `roundSigns.js` holds the hand movements. "Congratulations" is recorded from a video of someone signing it (`congratsMotion.js`). So is "Nice try" (`niceTryMotion.js`).
-
-**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). About plays `thanks` when it opens, and again on a tap. No screen uses the others yet. `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
+**Marley's game lines.** `MarleyLine` shows just Marley, with no background, signing one line: `<MarleyLine line="good" style={{ height: 320 }} onDone={...} />`. The lines are listed in `lines.js`: `time` ("Time's up!"), `good` ("Good job!"), `congrats` ("Congratulations!"), `niceTry` ("Nice try!") and `thanks` (the thank-you to Sign Speak). About plays `thanks` when it opens, and again on a tap. The pop-up at the end of a round plays `time`. Results plays `congrats` or `niceTry`. No screen uses `good` yet. `congrats` and `niceTry` are also recorded from videos of someone signing them (`congratsMotion.js`, `niceTryMotion.js`). `lineScene.js` sets the timing, and `lines/` holds the hand movements recorded from video.
 
 The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is used only to recognize the player's own signing.
 
@@ -740,7 +751,7 @@ The app does not use Sign-Speak's avatar (sign generation) API. Sign-Speak is us
 
 The audience includes Deaf and hard-of-hearing players. The app has no audio cues.
 
-- Timer warnings and round end are visual: the timer changes colour, label and border; Marley goes on alert and a warning banner appears under the timer; Results opens with a full-width "Time's up!" banner. Haptics back these up and can be turned off.
+- Timer warnings and round end are visual: the timer changes colour, label and border; Marley goes on alert and a warning banner appears under the timer; a "Time's up!" pop-up opens over the game when time runs out; Results opens with a full-width banner when the player finished the round. Haptics back these up and can be turned off.
 - State is never shown by colour alone. Valid, invalid and selected states also carry a symbol or text.
 - Touch targets are at least 52 dp. Text scales with the system font size.
 - Controls have screen reader labels, roles and states. Timer warnings are also announced to screen readers.

@@ -29,6 +29,8 @@ describe('Daily Letter wording', () => {
 
   it('says why an answer scored nothing', () => {
     expect(answerDetail({ ...answer, accepted: false, text: 'apple' }, 4, 'M')).toBe('Does not start with M');
+    expect(answerDetail({ ...answer, accepted: false }, 4, 'M', 'repeated')).toBe('Already used');
+    expect(answerDetail({ ...answer, accepted: false }, 4, 'M', 'not-a-word')).toBe('Not a word we know');
     expect(answerDetail({ ...answer, accepted: false, text: '' }, 4, 'M')).toBe('No answer');
   });
 });

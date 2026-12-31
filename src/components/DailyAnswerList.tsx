@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { answerDetail, pointsText } from '@/daily/text';
-import type { DailyScoredAnswer, Round } from '@/game';
+import { checkSheet, type DailyScoredAnswer, type Round } from '@/game';
 import { RADIUS, SPACE, useTheme } from '@/theme';
 
 import { Text } from './Text';
@@ -10,12 +10,14 @@ import { Text } from './Text';
 export function DailyAnswerList({ round, answers, players }: { round: Round; answers: DailyScoredAnswer[]; players: number }) {
   const { colors, stroke } = useTheme();
   const byCategory = new Map(answers.map((a) => [a.categoryId, a]));
+  // The server says whether an answer counted. Why not is worked out here, for the wording.
+  const checked = checkSheet(round, Object.fromEntries(answers.map((a) => [a.categoryId, a.text])));
   return (
     <View style={styles.list}>
-      {round.categories.map((category) => {
+      {round.categories.map((category, i) => {
         const scored = byCategory.get(category.id);
         const ok = scored?.accepted === true;
-        const detail = scored ? answerDetail(scored, players, round.letter) : 'No answer';
+        const detail = scored ? answerDetail(scored, players, round.letter, checked[i].status) : 'No answer';
         const points = ok && scored ? `+${pointsText(scored.points)}` : '0';
         return (
           <View

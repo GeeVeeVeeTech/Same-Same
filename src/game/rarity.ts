@@ -9,7 +9,7 @@
  * half the players gave is worth 2, and one that almost everyone gave is worth 1.
  * An accepted answer is never worth less than 1.
  */
-import { normalizeAnswer } from './answers';
+import { normalizeAnswer, withoutArticle } from './answers';
 
 export const RARITY_MAX_POINTS = 3;
 
@@ -20,10 +20,10 @@ export function rarityPoints(share: number): number {
 
 /**
  * The form answers are compared in: lowercase, no accents, no punctuation,
- * single spaces. "Ice-cream", "ice cream" and "Ice  Cream!" are the same answer.
+ * no leading a / an / the, single spaces. "The Hobbit" and "hobbit" are the same answer, and so are "Ice-cream", "ice cream" and "Ice  Cream!" are the same answer.
  */
 export function answerKey(raw: string): string {
-  return normalizeAnswer(raw)
+  return withoutArticle(normalizeAnswer(raw))
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }

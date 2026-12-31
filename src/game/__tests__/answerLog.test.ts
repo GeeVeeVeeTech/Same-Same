@@ -1,6 +1,9 @@
 import { EMPTY_ANSWER_LOG, answerOrder, answerSource, liveStreak, recordAnswer, recordSignMiss, type AnswerLog } from '../answerLog';
 import type { AnswerSheet, Round } from '../types';
 
+/** A different word for each category: the same answer twice in a round counts once. */
+const WORDS: Record<string, string> = { a: 'Sun', b: 'Sand', c: 'Salt', d: 'Soap', e: 'Sock', f: 'Snow' };
+
 const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
 const round: Round = { id: 'r', letter: 'S', timerSeconds: 120, categories: ids.map((id) => ({ id, text: id })) };
 
@@ -8,7 +11,7 @@ function game() {
   let log: AnswerLog = EMPTY_ANSWER_LOG;
   const answers: AnswerSheet = {};
   return {
-    sign(id: string, text = 'Sun') {
+    sign(id: string, text = WORDS[id]) {
       answers[id] = text;
       log = recordAnswer(log, id, text, 'sign');
     },
@@ -87,6 +90,13 @@ describe('answer log', () => {
     const g = game();
     g.sign('a', 'Moon');
     expect(g.streak.streak).toBe(0);
+  });
+
+  it('does not count a signed answer already given for an earlier category', () => {
+    const g = game();
+    g.sign('a');
+    g.sign('b', 'sun');
+    expect(g.streak).toEqual({ streak: 0, multiplier: 1, max: 1 });
   });
 
   it('keeps a typed answer in place while it is edited', () => {

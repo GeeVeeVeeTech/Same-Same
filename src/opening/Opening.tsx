@@ -1,6 +1,7 @@
 import { usePathname } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +9,12 @@ import { haptic } from '@/haptics';
 import { useGameStore } from '@/store/gameStore';
 
 import OpeningScene from './OpeningScene';
+
+/** The splash screen stays at least this long before the opening, so it does not just flash by. The app loads behind it. */
+const SPLASH_MS = 1000;
+/** The splash screen goes after this long even if the scene has not said it is loaded. */
+const SPLASH_MAX_MS = 4000;
+const startedAt = Date.now();
 
 /** If the scene cannot be drawn, go straight to the main menu. */
 class Fallback extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
@@ -49,6 +56,20 @@ export function Opening({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, []);
 
+  // The scene loads, paused, behind the splash screen. Both waits count from the app's start. Web has no splash screen.
+  const [loaded, setLoaded] = useState(false);
+  const [revealed, setRevealed] = useState(Platform.OS === 'web');
+  useEffect(() => {
+    if (revealed) return;
+    const until = open ? (loaded ? SPLASH_MS : SPLASH_MAX_MS) : 0;
+    const timer = setTimeout(() => {
+      SplashScreen.hide();
+      setRevealed(true);
+    }, Math.max(0, startedAt + until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [revealed, open, loaded]);
+  const onReady = useCallback(async () => setLoaded(true), []);
+
   const close = useCallback(() => setOpen(false), []);
   const onPlay = useCallback(async () => {
     haptic('tap');
@@ -72,6 +93,8 @@ export function Opening({ children }: { children: ReactNode }) {
                 top={insets.top}
                 bottom={insets.bottom}
                 onPlay={onPlay}
+                paused={!revealed}
+                onReady={onReady}
                 easyRead={easyRead}
                 dom={{ scrollEnabled: false, contentInsetAdjustmentBehavior: 'never', style: styles.fill }}
               />

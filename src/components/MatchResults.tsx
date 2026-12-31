@@ -65,7 +65,7 @@ export function MatchResults({ letter, categories, players }: MatchResultsProps)
           {players.map((p) => {
             const answer = p.answers[i];
             if (!answer) return null;
-            const outcome = answerOutcome(answer.status, answer.sharedWith);
+            const outcome = answerOutcome(answer.status, answer.sharedWith, answer.repeated);
             const good = answer.status === 'unique';
             return (
               <View

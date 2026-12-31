@@ -2,6 +2,7 @@
    and signs "Ready to play?" under a raised Let’s go! button, then opens her arms to invite us in. She asks again every few seconds until it is pressed.
      const scene = openingScene(element, {pics, onPlay(){ ...open the main menu... }, top, bottom});
      scene.stop();
+   With paused: true she waits at the top of the hill until scene.start().
    A tap anywhere before the button is there skips to it. top and bottom: space to leave for a notch or home bar, in pixels. */
 import{FONTS}from'./fonts.js';
 import{Hill}from'./hill.js';
@@ -13,7 +14,7 @@ const cl=v=>Math.max(0,Math.min(1,v)),ez=v=>(v=cl(v))*v*(3-2*v),length=m=>(m.fra
 const PLAN=[['look',.9],['up',.5],['walk',5.2],['settle',.18],['sit',.62],['hold',.45],['rise',.75],['breath',.15],['hello',length(hello)],['down',.7],['ready',length(question.ready)]];
 const REST=3.6,STEPS=5.5,begins=n=>{let s=0;for(const[p,d]of PLAN){if(p===n)return s;s+=d}return s},TOTAL=begins('end');
 const HEAD=205,TALL=642;/* the top of her head on a screen 900 high, and how tall she is at size 1, sitting up */
-export function openingScene(root,{pics,onPlay=()=>{},top=0,bottom=0}){
+export function openingScene(root,{pics,onPlay=()=>{},top=0,bottom=0,paused=false}){
 root.classList.add('mo');
 root.innerHTML=`<canvas></canvas><div class="mo-dust"></div><div class="mo-dog"></div><div class="mo-front"></div><p class="mo-cap" aria-live="polite"></p><button class="mo-play" type="button" hidden><span><img alt="" src="${BONE.left}"><img alt="" src="${BONE.middle}"><img alt="" src="${BONE.right}"><b>Let&rsquo;s go!</b></span></button>`;
 const[cv,dust,dog,front,cap,play]=root.children,calm=matchMedia('(prefers-reduced-motion:reduce)'),unload=Marley.load(pics);
@@ -45,12 +46,13 @@ function render(){
  dog.style.transform=`translate(${root.clientWidth/2+q.x*k}px,${q.y*k}px) scale(${q.s*k}) translate(-230px,-670px)`;
  const words=ph==='hello'?'Hello!':ph==='ready'||ph==='again'||ph==='invite'?'Ready to play?':'';if(words&&cap.textContent!==words)cap.textContent=words;cap.classList.toggle('on',!!words);
  if(play.hidden!==(t<begins('ready')))play.hidden=!play.hidden;root.dataset.phase=ph}
-const tick=n=>{const d=Math.min(.05,(n-last)/1e3||0);last=n;t+=d;render();raf=requestAnimationFrame(tick)};
-const skip=e=>{if(play.hidden&&!play.contains(e.target))t=begins('ready')};
+const tick=n=>{const d=Math.min(.05,(n-last)/1e3||0);last=n;if(!paused)t+=d;render();raf=requestAnimationFrame(tick)};
+const skip=e=>{if(!paused&&play.hidden&&!play.contains(e.target))t=begins('ready')};
 root.addEventListener('click',skip);
 play.addEventListener('click',()=>{if(over)return;over=true;play.classList.add('down');setTimeout(onPlay,170)});
 const seen=new ResizeObserver(size);seen.observe(root);raf=requestAnimationFrame(tick);
-return{stop(){cancelAnimationFrame(raf);seen.disconnect();root.removeEventListener('click',skip);unload();root.innerHTML=''},
+return{start(){paused=false},
+ stop(){cancelAnimationFrame(raf);seen.disconnect();root.removeEventListener('click',skip);unload();root.innerHTML=''},
  seek(s){cancelAnimationFrame(raf);t=typeof s==='string'?begins(s):s;render()},begins,TOTAL}}
 export const CSS=FONTS+`
 .mo{position:absolute;inset:0;overflow:hidden;background:#8fbfdc;color:#14161f;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}

@@ -1,5 +1,6 @@
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SPACE, useTheme } from '@/theme';
@@ -10,16 +11,20 @@ import { Text, type TextProps } from './Text';
 /** Scrolling page with safe-area padding, on Marley's hill. `headerless`: the screen has no header, so it also keeps clear of the notch. */
 export function Screen({ children, scroll = true, headerless = false }: { children: ReactNode; scroll?: boolean; headerless?: boolean }) {
   const { colors } = useTheme();
+  const headerHeight = useHeaderHeight();
   return (
     <SafeAreaView edges={headerless ? ['top', 'bottom', 'left', 'right'] : ['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <HillBackground />
-      {scroll ? (
-        <ScrollView contentContainerStyle={[styles.content, headerless && styles.tall]} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[styles.content, styles.fill]}>{children}</View>
-      )}
+      {/* Android apps are edge-to-edge: without this the keyboard covers the text field being typed in. */}
+      <KeyboardAvoidingView style={styles.screen} behavior="padding" enabled={Platform.OS === 'android'} keyboardVerticalOffset={headerHeight}>
+        {scroll ? (
+          <ScrollView contentContainerStyle={[styles.content, headerless && styles.tall]} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[styles.content, styles.fill]}>{children}</View>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -1,14 +1,15 @@
 /**
  * Hints on the server.
  *
- *   POST /api/hints/spend   { "categoryId": "...", "letter": "B" }
+ *   POST /api/hints/spend   { "categoryId": "...", "letter": "B", "used": ["Bear"] }
  *        -> { "answer": "Banana", "balance": 2 }
  *
  * Rules:
  *   - The caller must be signed in. Whose balance it is comes from the session
  *     token, never from the request.
  *   - The answer is looked up first. When the list has none for that category
- *     and letter, nothing is spent.
+ *     and letter, nothing is spent. The same when the player already gave that
+ *     answer for another category (`used`), since it would not score.
  *   - Spending is one database statement that only succeeds when the player has
  *     a hint, so a balance cannot go below zero.
  *   - No hints in a scored Daily Letter round. A player who has not yet played
@@ -21,7 +22,7 @@
  *
  * Storage is behind HintStore, so the rules are tested without a database.
  */
-import { ALPHABET, dailyRound, hintAnswerFor, type Category, type HintAnswers } from '@/game';
+import { ALPHABET, answerKey, dailyRound, hintAnswerFor, type Category, type HintAnswers } from '@/game';
 
 import { openDates } from './daily';
 import { ROUND_WINDOW_MS } from './matches';
@@ -75,7 +76,7 @@ export function createHintHandlers(options: HintOptions) {
       }
       if (!userId) return fail(401, 'unauthorized', 'Sign in first.');
 
-      let body: { categoryId?: unknown; letter?: unknown };
+      let body: { categoryId?: unknown; letter?: unknown; used?: unknown };
       try {
         const text = await request.text();
         if (text.length > MAX_HINT_BYTES) return fail(413, 'payload_too_large', 'That is too much to send.');
@@ -92,6 +93,11 @@ export function createHintHandlers(options: HintOptions) {
 
       const answer = hintAnswerFor(options.answers, categoryId, letter);
       if (answer === null) return fail(404, 'no_hint', 'There is no hint for this one. No hint was used.');
+      // Optional: older versions of the app do not send it.
+      const used = Array.isArray(body.used) ? body.used.filter((u): u is string => typeof u === 'string') : [];
+      if (used.some((u) => answerKey(u) === answerKey(answer))) {
+        return fail(409, 'hint_already_used', 'The hint is an answer you already gave. No hint was used.');
+      }
 
       try {
         for (const date of openDates(now())) {

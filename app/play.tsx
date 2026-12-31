@@ -1,16 +1,16 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth';
 import { AslCapture } from '@/components/AslCapture';
+import { BoneTimer, EAT_MS } from '@/components/BoneTimer';
 import { BoneStack, Button } from '@/components/Button';
 import { CategoryRow } from '@/components/CategoryRow';
 import { useForfeitRound } from '@/components/HeaderBack';
 import { HillBackground } from '@/components/HillBackground';
 import {
-  Mascot,
   REACTION_MS,
   mascotForPlay,
   reactionForAnswer,
@@ -19,9 +19,11 @@ import {
 } from '@/components/Mascot';
 import { Text } from '@/components/Text';
 import { Timer } from '@/components/Timer';
-import { CRITICAL_PHASE_SECONDS, checkAnswer, liveStreak, spokenTime, type AnswerStatus, type InputMode } from '@/game';
+import { TimesUpModal } from '@/components/TimesUpModal';
+import { CRITICAL_PHASE_SECONDS, checkSheet, liveStreak, sheetStatus, spokenTime, type InputMode, type SheetStatus } from '@/game';
 import { haptic } from '@/haptics';
 import { useCountdown } from '@/hooks/useCountdown';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { getRealtimeMinter, getSignSpeakService } from '@/services';
 import { hintFailureText, spendHint } from '@/services/hints';
 import { useGameStore } from '@/store/gameStore';
@@ -50,12 +52,24 @@ export default function PlayScreen() {
   // Multiplayer rounds (pass and play, turn-based matches): no hints, and they end somewhere other than Results.
   const mode = useGameStore((s) => s.mode);
   const matchId = useGameStore((s) => s.matchId);
-  const passPlayer = useGameStore((s) => (s.mode === 'pass' && s.passGame ? (s.passGame.players[s.passGame.turn]?.name ?? null) : null));
+  // Read once: the turn moves to the next player as soon as time is up, while this screen still shows.
+  const [passPlayer] = useState(() => {
+    const s = useGameStore.getState();
+    return s.mode === 'pass' && s.passGame ? (s.passGame.players[s.passGame.turn]?.name ?? null) : null;
+  });
   const multiplayer = mode === 'pass' || mode === 'match';
   const auth = useAuth();
 
   // Opened with no round in play (e.g. a reload on web): go home.
   const [missingAtMount] = useState(() => !round || status !== 'playing');
+
+  // When time runs out, Marley eats the bone, then signs "Time's up!" in a pop-up, and then the app
+  // moves on. With reduce motion on she does not eat the bone.
+  const finishReason = useGameStore((s) => s.finishReason);
+  const reduceMotion = useReduceMotion();
+  const timeUp = status === 'finished' && finishReason === 'time-up' && !missingAtMount;
+  const eating = timeUp && !reduceMotion;
+  const [popUp, setPopUp] = useState<'waiting' | 'open' | 'done'>('waiting');
 
   const [signingFor, setSigningFor] = useState<string | null>(null);
   const [notices, setNotices] = useState<Record<string, string>>({});
@@ -107,10 +121,17 @@ export default function PlayScreen() {
   // the next handoff in pass and play, or the match, which sends the answers.
   useEffect(() => {
     if (status !== 'finished') return;
-    if (mode === 'pass') router.replace('/pass');
-    else if (mode === 'match' && matchId) router.replace({ pathname: '/match', params: { id: matchId } });
-    else router.replace('/results');
-  }, [status, mode, matchId, router]);
+    const leave = () => {
+      if (mode === 'pass') router.replace('/pass');
+      else if (mode === 'match' && matchId) router.replace({ pathname: '/match', params: { id: matchId } });
+      else router.replace('/results');
+    };
+    if (!timeUp || popUp === 'done') return leave();
+    if (popUp === 'open') return;
+    Keyboard.dismiss();
+    const timer = setTimeout(() => setPopUp('open'), eating ? EAT_MS : 0);
+    return () => clearTimeout(timer);
+  }, [status, timeUp, eating, popUp, mode, matchId, router]);
 
   // Android's own back button does the same as the one in the header: it asks, then forfeits.
   useFocusEffect(
@@ -154,8 +175,45 @@ export default function PlayScreen() {
     [setInputMode],
   );
   const onCommit = useCallback(
-    (_categoryId: string, answerStatus: AnswerStatus) => react(reactionForAnswer(answerStatus)),
+    (_categoryId: string, answerStatus: SheetStatus) => react(reactionForAnswer(answerStatus)),
     [react],
+  );
+
+  // Android: the window does not shrink for the keyboard (edge-to-edge), so it covers the lower categories.
+  // The list gets that much room at its end, and the category being typed in (its name, the text field
+  // and the message under it) moves to the top. If that is too tall, the field and the message win.
+  // The list keeps its size: when a list shrinks, Android scrolls it by itself, to the wrong place.
+  const list = useRef<ScrollViewInstance>(null);
+  const rowTops = useRef<Record<string, number>>({});
+  const listHeight = useRef(0);
+  const typingIn = useRef<{ categoryId: string; bottom: number } | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const showTypingRow = useCallback(() => {
+    if (keyboardHeight === 0 || !typingIn.current) return;
+    const { categoryId, bottom } = typingIn.current;
+    const top = rowTops.current[categoryId];
+    if (top === undefined) return;
+    const room = listHeight.current - keyboardHeight;
+    list.current?.scrollTo({ y: Math.max(0, top - SPACE.sm, top + bottom - room), animated: true });
+  }, [keyboardHeight]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => setKeyboardHeight(event.endCoordinates.height));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  // Runs when the keyboard opens or changes height.
+  useEffect(showTypingRow, [showTypingRow]);
+  const onFocusInput = useCallback(
+    (categoryId: string, bottom: number) => {
+      typingIn.current = { categoryId, bottom };
+      // Moving to another text field while the keyboard is already open.
+      showTypingRow();
+    },
+    [showTypingRow],
   );
 
   const signedIn = auth.status === 'signed-in';
@@ -169,7 +227,9 @@ export default function PlayScreen() {
       hintBusy.current = true;
       setHintFor(categoryId);
       haptic('tap');
-      void spendHint(categoryId, playing.letter)
+      const given = useGameStore.getState().answers;
+      const used = playing.categories.flatMap((c) => (c.id !== categoryId && given[c.id]?.trim() ? [given[c.id]] : []));
+      void spendHint(categoryId, playing.letter, used)
         .then((spent) => {
           const state = useGameStore.getState();
           // The round ended or changed while the hint was on its way. It was still spent.
@@ -180,7 +240,7 @@ export default function PlayScreen() {
             if (!current) return;
             setAnswer(categoryId, spent.data.answer, 'hint');
             say('Filled in by a hint.');
-            react('success');
+            react(reactionForAnswer(sheetStatus(playing, useGameStore.getState().answers, categoryId)));
           } else if (current) {
             say(hintFailureText(spent.code, spent.message));
           }
@@ -196,6 +256,13 @@ export default function PlayScreen() {
   if (missingAtMount) return <Redirect href="/" />;
   if (!round) return null;
 
+  // An answer given twice counts once: the later category says where it was used.
+  const checked = checkSheet(round, answers);
+  const repeatOf = (index: number) => {
+    const first = checked[index].repeatOf;
+    return first === undefined ? undefined : `${first + 1}. ${round.categories[first].text}`;
+  };
+
   const signingCategory = round.categories.find((c) => c.id === signingFor);
 
   const critical = warning !== null && warning <= CRITICAL_PHASE_SECONDS;
@@ -210,6 +277,7 @@ export default function PlayScreen() {
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <HillBackground />
+      {/* iOS only. Android makes room inside the list instead (keyboardHeight). */}
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={96}>
         <View style={[styles.header, { borderBottomColor: colors.border, borderBottomWidth: stroke }]}>
           <View style={styles.headerRow}>
@@ -219,12 +287,15 @@ export default function PlayScreen() {
               style={[styles.letterBadge, { backgroundColor: colors.primary }]}>
               <Text font="button" style={[styles.letter, { color: colors.onPrimary }]}>{round.letter}</Text>
             </View>
-            {/* Marley is docked beside the timer, never over the answers. */}
-            <View style={styles.dock}>
-              <Mascot state={mascotForPlay({ recognizing, reaction, remainingSeconds: remaining })} size={56} animated />
-              <Timer remainingSeconds={remaining} paused={signingFor !== null} />
-            </View>
+            <Timer remainingSeconds={remaining} paused={signingFor !== null} />
           </View>
+          {/* Marley walks to the bone as time passes. She stays in the header, never over the answers. */}
+          <BoneTimer
+            totalSeconds={round.timerSeconds}
+            remainingSeconds={remaining}
+            eating={eating}
+            mascot={mascotForPlay({ recognizing, reaction, remainingSeconds: remaining })}
+          />
           {passPlayer ? (
             <Text accessibilityRole="header" style={[styles.turn, { color: colors.text }]}>
               {passPlayer}&apos;s turn
@@ -254,25 +325,42 @@ export default function PlayScreen() {
           ) : null}
         </View>
 
-        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        {/* The round is over while Marley eats the bone, so nothing here can be pressed (a hint would still be spent). */}
+        <ScrollView
+          ref={list}
+          onLayout={(event) => {
+            listHeight.current = event.nativeEvent.layout.height;
+          }}
+          // Android's own scroll to the text field would get in the way of showTypingRow.
+          scrollsChildToFocus={false}
+          pointerEvents={status === 'playing' ? 'auto' : 'none'}
+          contentContainerStyle={[styles.list, keyboardHeight > 0 && { paddingBottom: keyboardHeight + SPACE.lg }]}
+          keyboardShouldPersistTaps="handled">
           {round.categories.map((category, index) => (
-            <CategoryRow
+            <View
               key={category.id}
-              index={index}
-              category={category}
-              letter={round.letter}
-              answer={answers[category.id] ?? ''}
-              mode={inputModes[category.id] ?? 'keyboard'}
-              notice={notices[category.id]}
-              onChangeAnswer={setAnswer}
-              onChangeMode={onChangeMode}
-              onRequestSign={openSigning}
-              onCommit={onCommit}
-              onRequestHint={scoredDaily || multiplayer ? undefined : requestHint}
-              hintLabel={hintLabel}
-              hintBusy={hintFor === category.id}
-              hintDisabled={!canHint}
-            />
+              onLayout={(event) => {
+                rowTops.current[category.id] = event.nativeEvent.layout.y;
+              }}>
+              <CategoryRow
+                index={index}
+                category={category}
+                letter={round.letter}
+                answer={answers[category.id] ?? ''}
+                repeatOf={repeatOf(index)}
+                mode={inputModes[category.id] ?? 'keyboard'}
+                notice={notices[category.id]}
+                onChangeAnswer={setAnswer}
+                onChangeMode={onChangeMode}
+                onRequestSign={openSigning}
+                onFocusInput={onFocusInput}
+                onCommit={onCommit}
+                onRequestHint={scoredDaily || multiplayer ? undefined : requestHint}
+                hintLabel={hintLabel}
+                hintBusy={hintFor === category.id}
+                hintDisabled={!canHint}
+              />
+            </View>
           ))}
           <BoneStack>
             <Button label="Finish round" onPress={() => finishRound('player')} hint="Ends the round now and shows your score" />
@@ -304,7 +392,7 @@ export default function PlayScreen() {
           // then straight back to the list.
           setAnswer(signingCategory.id, text, 'sign');
           setNotices((n) => ({ ...n, [signingCategory.id]: '' }));
-          react(reactionForAnswer(checkAnswer(text, round.letter, signingCategory.id)));
+          react(reactionForAnswer(sheetStatus(round, { ...answers, [signingCategory.id]: text }, signingCategory.id)));
           closeSigning();
         }}
         onUseKeyboard={(reason) => {
@@ -316,6 +404,7 @@ export default function PlayScreen() {
           closeSigning();
         }}
       />
+      {timeUp && popUp === 'open' ? <TimesUpModal onDone={() => setPopUp('done')} /> : null}
     </SafeAreaView>
   );
 }
@@ -329,7 +418,6 @@ const styles = StyleSheet.create({
   streak: { borderRadius: RADIUS, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, alignSelf: 'flex-start' },
   streakText: { fontSize: 17, fontWeight: '800' },
   turn: { fontSize: 20, fontWeight: '800' },
-  dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   letterBadge: { width: 72, height: 72, borderRadius: RADIUS, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 48, lineHeight: 64, fontWeight: '900' },
   list: { padding: SPACE.md, gap: SPACE.md, width: '100%', maxWidth: 640, alignSelf: 'center' },

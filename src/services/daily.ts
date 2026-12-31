@@ -45,7 +45,7 @@ export function dailyAnswersFrom(round: Round, answers: AnswerSheet, log: Answer
     categoryId,
     text: answers[categoryId] ?? '',
     method: answerSource(log, categoryId) === 'sign' ? 'sign' : 'typed',
-    firstTry: keepsStreak(log, categoryId, answers, round.letter),
+    firstTry: keepsStreak(log, categoryId, answers, round),
   }));
 }
 

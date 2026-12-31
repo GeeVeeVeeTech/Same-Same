@@ -4,8 +4,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth';
 import { BoneStack, Button } from '@/components/Button';
-import { Mascot, mascotForScore } from '@/components/Mascot';
 import { DailyAnswerList } from '@/components/DailyAnswerList';
+import { ScoreMarley } from '@/components/ScoreMarley';
 import { Body, Heading, Screen } from '@/components/Screen';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { Text } from '@/components/Text';
@@ -71,20 +71,15 @@ export default function ResultsScreen() {
     const settled = submission?.state === 'failed' && (submission.code === 'already_played' || submission.code === 'day_closed');
     return (
       <Screen>
-        <View
-          accessible
-          accessibilityRole="alert"
-          style={[styles.banner, { backgroundColor: timeUp ? colors.danger : colors.primary }]}>
-          <Text font="banner" style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
-            {timeUp ? "⏱ Time's up!" : 'Daily Letter finished'}
-          </Text>
-        </View>
+        {timeUp ? null : (
+          <View accessible accessibilityRole="alert" style={[styles.banner, { backgroundColor: colors.primary }]}>
+            <Text font="banner" style={[styles.bannerText, { color: colors.onPrimary }]}>Daily Letter finished</Text>
+          </View>
+        )}
 
         {outcome ? (
           <>
-            <View style={styles.hero}>
-              <Mascot state={mascotForScore(outcome.answers.filter((a) => a.accepted).length, max)} size={200} animated />
-            </View>
+            <ScoreMarley total={outcome.answers.filter((a) => a.accepted).length} max={max} />
             <View
               accessible
               accessibilityLabel={`Score: ${outcome.score} points, letter ${round.letter}. ${rankText(outcome.rank ?? outcome.players, outcome.players)} so far.`}
@@ -139,19 +134,14 @@ export default function ResultsScreen() {
 
   return (
     <Screen>
-      {/* Round end is announced visually: a full-width banner, then Marley's reaction to the score. */}
-      <View
-        accessible
-        accessibilityRole="alert"
-        style={[styles.banner, { backgroundColor: timeUp ? colors.danger : colors.primary }]}>
-        <Text font="banner" style={[styles.bannerText, { color: timeUp ? colors.onDanger : colors.onPrimary }]}>
-          {timeUp ? "⏱ Time's up!" : 'Round finished'}
-        </Text>
-      </View>
+      {/* The Time's up! pop-up over the game has already said so when time ran out. Otherwise a banner says the round is finished. */}
+      {timeUp ? null : (
+        <View accessible accessibilityRole="alert" style={[styles.banner, { backgroundColor: colors.primary }]}>
+          <Text font="banner" style={[styles.bannerText, { color: colors.onPrimary }]}>Round finished</Text>
+        </View>
+      )}
 
-      <View style={styles.hero}>
-        <Mascot state={mascotForScore(result.total, max)} size={200} animated />
-      </View>
+      <ScoreMarley total={result.total} max={max} />
 
       <View
         accessible
@@ -172,7 +162,7 @@ export default function ResultsScreen() {
           const scored = result.answers[i];
           const valid = scored.status === 'valid';
           const hinted = valid && answerSource(answerLog, category.id) === 'hint';
-          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : scored.status === 'not-a-word' ? 'Not a word we know' : `Does not start with ${round.letter}`;
+          const detail = valid ? (hinted ? '+1 · hint' : '+1') : scored.status === 'empty' ? 'No answer' : scored.status === 'repeated' ? 'Already used' : scored.status === 'not-a-word' ? 'Not a word we know' : `Does not start with ${round.letter}`;
           return (
             <View
               key={category.id}
@@ -195,7 +185,7 @@ export default function ResultsScreen() {
           <Body muted>
             {auth.status === 'loading'
               ? 'Checking your account…'
-              : 'This Daily Letter round was unscored, so it is not on the leaderboard. Above is one point for each answer that starts with the letter.'}
+              : 'This Daily Letter round was unscored, so it is not on the leaderboard. Above is one point for each answer that counts.'}
           </Body>
           {auth.status === 'signed-out' ? <SignInPrompt feature="A leaderboard score" /> : null}
         </>
@@ -219,7 +209,6 @@ export default function ResultsScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center' },
   banner: { borderRadius: RADIUS, padding: SPACE.lg, alignItems: 'center' },
   bannerText: { fontSize: 30, fontWeight: '900' },
   scoreCard: { borderRadius: RADIUS, padding: SPACE.lg, alignItems: 'center' },

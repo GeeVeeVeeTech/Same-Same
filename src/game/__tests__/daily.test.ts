@@ -85,6 +85,8 @@ describe('rarity formula', () => {
   it('compares answers without case, accents, punctuation or extra spaces', () => {
     expect(answerKey('Ice-cream')).toBe('ice cream');
     expect(answerKey('  ICE   CREAM! ')).toBe('ice cream');
+    expect(answerKey('The Hobbit')).toBe('hobbit');
+    expect(answerKey('Theater')).toBe('theater');
     expect(answerKey('Café')).toBe('cafe');
     expect(answerKey("farmer's market")).toBe('farmer s market');
     expect(answerKey('...')).toBe('');
